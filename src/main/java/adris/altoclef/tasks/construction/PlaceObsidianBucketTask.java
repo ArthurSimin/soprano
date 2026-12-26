@@ -606,7 +606,7 @@ public class PlaceObsidianBucketTask extends Task {
     }
 
     // the live world as CastLava cells. unloaded reads as rock, so nothing stands there and nothing in it is a stray
-    private static CastLava.Cells cells(AltoClef mod) {
+    public static CastLava.Cells cells(AltoClef mod) {
         ClientLevel level = mod.getWorld();
         return pos -> {
             if (!level.isLoaded(pos)) {
