@@ -27,6 +27,7 @@ public class CollectObsidianTask extends ResourceTask {
     private final int _count;
     private BlockPos _lastMold;
     private CollectBucketLiquidTask _fetch;
+    private boolean _fetchNearby;
     private int _searchStart;
     private int _searchY;
     private PlaceObsidianBucketTask _placeObsidianTask;
@@ -58,6 +59,10 @@ public class CollectObsidianTask extends ResourceTask {
 
     private static final int[] MOLD_RADII = {4, 3, 5, 6, 7, 8, 9, 10, 2};
     private static final int[] HEIGHTS = {0, -1, 1, -2, 2};
+
+    static boolean preferCast(boolean water, boolean lava, boolean empty, boolean source) {
+        return water && (lava || (empty && source));
+    }
 
     static boolean dryMold(CastLava.Cells cells, BlockPos p) {
         if (cells.at(p) != CastLava.Mat.OPEN || cells.at(p.below()) != CastLava.Mat.SOLID
@@ -125,16 +130,22 @@ public class CollectObsidianTask extends ResourceTask {
 
         // A scan can spot obsidian hundreds of blocks underground as we arrive at a pool.
         // Keep distant mining as a fallback when we don't have a local source to cast from.
+        boolean water = mod.getItemStorage().hasItem(Items.WATER_BUCKET);
+        boolean lava = mod.getItemStorage().hasItem(Items.LAVA_BUCKET);
+        boolean empty = mod.getItemStorage().hasItem(Items.BUCKET);
+        // Commit to a nearby scoop across the edge of the search radius, but
+        // never pull a miner away for a water or iron errand on the way there.
+        _fetchNearby = water && empty && !lava && (_fetch == null || !_fetch.noSource())
+                && (_fetchNearby || mod.getBlockTracker().anyFound(p -> p.closerToCenterThan(mod.getPlayer().position(), 24)
+                        && WorldHelper.isSourceBlock(mod, p, true), Blocks.LAVA));
         boolean localCast = WorldHelper.getCurrentDimension() != Dimension.NETHER
-                && (mod.getItemStorage().hasItem(Items.LAVA_BUCKET)
-                || ((_fetch == null || !_fetch.noSource())
-                && mod.getBlockTracker().anyFound(p -> p.closerToCenterThan(mod.getPlayer().position(), 24)
-                        && WorldHelper.isSourceBlock(mod, p, true), Blocks.LAVA)));
+                && preferCast(water, lava, empty, _fetchNearby);
         Predicate<BlockPos> goodObsidian = p -> p.closerToCenterThan(mod.getPlayer().position(), localCast ? 32 : 800)
                 && WorldHelper.canBreak(mod, p) && !WorldHelper.dropWouldBurn(mod, p);
         if (mod.getBlockTracker().anyFound(goodObsidian, Blocks.OBSIDIAN) || mod.getEntityTracker().itemDropped(Items.OBSIDIAN)) {
 
             setDebugState("Mining/Collecting obsidian");
+            _fetchNearby = false;
             // lava crust obsidian is 9 seconds of digging to watch the drop burn. leave it be, the bucket cast below scoops that
             // same lava and makes obsidian that lands on something. obsidian with a floor under it still beats a cast
             return new MineAndCollectTask(new ItemTarget(Items.OBSIDIAN, _count), new Block[]{Blocks.OBSIDIAN}, MiningRequirement.DIAMOND)
@@ -148,10 +159,10 @@ public class CollectObsidianTask extends ResourceTask {
             return new TradeWithPiglinsTask(gold_buffer, Items.OBSIDIAN, _count);
         }
 
-        if (!mod.getItemStorage().hasItem(Items.WATER_BUCKET)) {
+        if (!water) {
             return TaskCatalogue.getItemTask(Items.WATER_BUCKET, 1);
         }
-        if (!mod.getItemStorage().hasItem(Items.LAVA_BUCKET)) {
+        if (!lava) {
             _searchY = mod.getPlayer().getBlockY();
             if (_fetch == null) {
                 _searchStart = WorldHelper.getTicks();

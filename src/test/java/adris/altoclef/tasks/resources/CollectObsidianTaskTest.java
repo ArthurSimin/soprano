@@ -12,6 +12,15 @@ public class CollectObsidianTaskTest {
     private static final CastLava.Cells FLAT = p -> p.getY() < 64 ? SOLID : OPEN;
 
     @Test
+    public void keepMiningDistantObsidianIfThePoolWouldRequireABucketErrand() {
+        assertFalse(CollectObsidianTask.preferCast(false, false, true, true));
+        assertFalse(CollectObsidianTask.preferCast(true, false, false, true));
+        assertFalse(CollectObsidianTask.preferCast(true, false, true, false));
+        assertTrue(CollectObsidianTask.preferCast(true, false, true, true));
+        assertTrue(CollectObsidianTask.preferCast(true, true, false, false));
+    }
+
+    @Test
     public void neverHaulLavaBackToTheStartOfTheSearch() {
         BlockPos start = new BlockPos(928, 64, 204);
         BlockPos fresh = CollectObsidianTask.moldNear(SHORE, start, p -> true);

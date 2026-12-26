@@ -211,8 +211,6 @@ public final class CastLava {
         return m == Mat.LAVA || m == Mat.LAVA_FLOW;
     }
 
-    // floor under us, room for the body, and no lava touching the body cells. a source next to open air spreads into it
-    // the moment its turn comes up, so beside lava is not a place to stand
     static BlockPos buildStand(Cells w, BlockPos p, BlockPos me) {
         // Stand on a finished wall or outside the mold, never in a future wall.
         List<BlockPos> keepOut = footprint(p, List.of());
@@ -223,6 +221,8 @@ public final class CastLava {
         return spots.isEmpty() ? null : spots.get(0);
     }
 
+    // floor under us, room for the body, and no lava touching the body cells. a source next to open air spreads into it
+    // the moment its turn comes up, so beside lava is not a place to stand
     public static boolean safeStand(Cells w, BlockPos feet) {
         if (w.at(feet.below()) != Mat.SOLID || w.at(feet) != Mat.OPEN || w.at(feet.above()) != Mat.OPEN) {
             return false;
