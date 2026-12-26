@@ -40,7 +40,9 @@ public class CollectObsidianTask extends ResourceTask {
     // end of the bucket trip and reuse its walls after mining out the middle.
     static BlockPos moldNear(BlockPos feet, BlockPos previous, Predicate<BlockPos> usable) {
         if (previous != null && previous.distSqr(feet) <= 24 * 24 && usable.test(previous)) return previous;
-        for (int r = 0; r <= 10; ++r) {
+        // Leave working space outside a fresh mold. Starting in its middle can
+        // pin the player against the last wall and prevent its placement.
+        for (int r : MOLD_RADII) {
             for (int x = -r; x <= r; ++x) {
                 for (int z = -r; z <= r; ++z) {
                     if (Math.max(Math.abs(x), Math.abs(z)) != r) continue;
@@ -54,6 +56,7 @@ public class CollectObsidianTask extends ResourceTask {
         return null;
     }
 
+    private static final int[] MOLD_RADII = {4, 3, 5, 6, 7, 8, 9, 10, 2};
     private static final int[] HEIGHTS = {0, -1, 1, -2, 2};
 
     static boolean dryMold(CastLava.Cells cells, BlockPos p) {
@@ -72,7 +75,8 @@ public class CollectObsidianTask extends ResourceTask {
     private BlockPos findMold(AltoClef mod) {
         CastLava.Cells cells = PlaceObsidianBucketTask.cells(mod);
         return moldNear(mod.getPlayer().blockPosition(), _lastMold, p -> {
-            if (!mod.getWorld().isLoaded(p) || !dryMold(cells, p) || WorldHelper.dropWouldBurn(mod, p)) return false;
+            if (!mod.getWorld().isLoaded(p) || mod.getBlockTracker().unreachable(p)
+                    || !dryMold(cells, p) || WorldHelper.dropWouldBurn(mod, p)) return false;
             for (BlockPos pos : WorldHelper.scanRegion(mod, p.offset(-1, -1, -1), p.offset(1, 2, 1))) {
                 if (!mod.getWorld().isLoaded(pos) || !WorldHelper.canBreak(mod, pos) || !WorldHelper.canPlace(mod, pos)) return false;
             }

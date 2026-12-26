@@ -14,10 +14,13 @@ public class CollectObsidianTaskTest {
     @Test
     public void neverHaulLavaBackToTheStartOfTheSearch() {
         BlockPos start = new BlockPos(928, 64, 204);
-        assertEquals(SHORE, CollectObsidianTask.moldNear(SHORE, start, p -> true));
+        BlockPos fresh = CollectObsidianTask.moldNear(SHORE, start, p -> true);
+        assertTrue(fresh.closerThan(SHORE, 10));
+        assertFalse(fresh.closerThan(SHORE, 4));
+        assertNull(CollectObsidianTask.moldNear(SHORE, start, p -> p.equals(SHORE) || p.equals(SHORE.west())));
         BlockPos mold = SHORE.east(8);
         assertEquals(mold, CollectObsidianTask.moldNear(SHORE, mold, p -> true));
-        assertEquals(SHORE, CollectObsidianTask.moldNear(SHORE, mold, p -> !p.equals(mold)));
+        assertEquals(fresh, CollectObsidianTask.moldNear(SHORE, mold, p -> !p.equals(mold)));
         assertNull(CollectObsidianTask.moldNear(SHORE, mold, p -> false));
     }
 
