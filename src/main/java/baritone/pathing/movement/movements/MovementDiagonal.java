@@ -34,6 +34,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
+import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -352,12 +354,36 @@ public class MovementDiagonal extends Movement {
         if (dest.y > src.y && ctx.player().position().y < src.y + 0.1 && ctx.player().horizontalCollision) {
             state.setInput(Input.JUMP, true);
         }
-        if (sprint()) {
+        LocalPlayer player = ctx.player();
+        boolean backOut = player.horizontalCollision && player.onGround() && !player.isInWater() && !player.isInLava()
+                && caughtInCorner(ctx.world(), src, dest, ctx.playerFeet(), player.getBoundingBox())
+                && MovementHelper.canWalkOn(ctx, src.below())
+                && MovementHelper.fullyPassable(ctx, src) && MovementHelper.fullyPassable(ctx, src.above());
+        if (!backOut && sprint()) {
             state.setInput(Input.SPRINT, true);
         }
         state.setInput(Input.SNEAK, Baritone.settings().allowWalkOnMagmaBlocks.value && MovementHelper.steppingOnBlocks(ctx).stream().anyMatch(block -> ctx.world().getBlockState(block).is(Blocks.MAGMA_BLOCK)) && !MovementHelper.hasFrostWalker(ctx));
-        MovementHelper.moveTowards(ctx, state, dest);
+        MovementHelper.moveTowards(ctx, state, backOut ? src : dest);
         return state;
+    }
+
+    // A pod or other inset shape can let our centre enter the blocked side cell. Aiming at dest
+    // then pushes straight into its face. Steer back toward src only while that face blocks the
+    // remaining axis. A brush along the side of the same shape should keep going.
+    static boolean caughtInCorner(BlockGetter world, BetterBlockPos src, BetterBlockPos dest, BetterBlockPos feet, AABB box) {
+        if (dest.y > src.y || feet.y != src.y
+                || !(feet.x == src.x && feet.z == dest.z || feet.x == dest.x && feet.z == src.z)) {
+            return false;
+        }
+        Direction.Axis axis = feet.x == dest.x ? Direction.Axis.Z : Direction.Axis.X;
+        double step = 0.01 * (axis == Direction.Axis.Z ? dest.z - feet.z : dest.x - feet.x);
+        for (int up = 0; up < 2; up++) {
+            BlockPos pos = feet.above(up);
+            if (world.getBlockState(pos).getCollisionShape(world, pos).move(pos).collide(axis, box, step) != step) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean sprint() {
