@@ -92,8 +92,7 @@ public class CollectObsidianTask extends ResourceTask {
         mod.getBehaviour().setRayTracingFluidHandling(ClipContext.Fluid.SOURCE_ONLY);
 
         mod.getBlockTracker().trackBlock(Blocks.OBSIDIAN);
-        //mod.getBlockTracker().trackBlock(Blocks.WATER);
-        //mod.getBlockTracker().trackBlock(Blocks.LAVA);
+        mod.getBlockTracker().trackBlock(Blocks.LAVA);
     }
 
     @Override
@@ -114,47 +113,28 @@ public class CollectObsidianTask extends ResourceTask {
             _placeObsidianTask = null;
         }
 
-        Predicate<BlockPos> goodObsidian = (blockPos ->
-                blockPos.closerToCenterThan(mod.getPlayer().position(), 800)
-                        && WorldHelper.canBreak(mod, blockPos)
-                        && !WorldHelper.dropWouldBurn(mod, blockPos)
-        );
-
-        /*
-        // Check for nearby obsidian
-        // WHY do we do this?
-        //      - because our jank 'portal' task protects our obsidian.
-        boolean obsidianNearby = false;
-        BlockPos start = mod.getPlayer().getBlockPos().add(-3, -3, -3);
-        BlockPos end = mod.getPlayer().getBlockPos().add(3, 3, 3);
-        for (BlockPos pos : WorldUtil.scanRegion(mod, start, end)) {
-            if (mod.getBlockTracker().blockIsValid(pos, Blocks.OBSIDIAN) && !badObsidian.test(pos)) {
-                obsidianNearby = true;
-                break;
-            }
+        // Don't abandon a pour (or its cleanup) when a chunk scan finds more obsidian.
+        if (_placeObsidianTask != null) {
+            if (!mod.getBlockTracker().unreachable(_placeObsidianTask.getPos())) return _placeObsidianTask;
+            _placeObsidianTask = null;
         }
-         */
-        if (/*obsidianNearby || */mod.getBlockTracker().anyFound(goodObsidian, Blocks.OBSIDIAN) || mod.getEntityTracker().itemDropped(Items.OBSIDIAN)) {
-            /*
-            // Clear nearby water
-            BlockPos nearestObby = mod.getBlockTracker().getNearestTracking(mod.getPlayer().getPos(), Blocks.OBSIDIAN);
-            if (nearestObby != null) {
-                BlockPos nearestWater = mod.getBlockTracker().getNearestTracking(WorldWorldHelper.toVec3d(nearestObby), blockPos -> !WorldUtil.isSourceBlock(mod, blockPos, true), Blocks.WATER);
 
-                if (nearestWater != null && nearestWater.getSquaredDistance(nearestObby) < 5 * 5) {
-                    _forceCompleteTask = new ClearLiquidTask(nearestWater);
-                    setDebugState("Clearing water nearby obsidian");
-                    return _forceCompleteTask;
-                }
-            }
-             */
+        // A scan can spot obsidian hundreds of blocks underground as we arrive at a pool.
+        // Keep distant mining as a fallback when we don't have a local source to cast from.
+        boolean localCast = WorldHelper.getCurrentDimension() != Dimension.NETHER
+                && (mod.getItemStorage().hasItem(Items.LAVA_BUCKET)
+                || ((_fetch == null || !_fetch.noSource())
+                && mod.getBlockTracker().anyFound(p -> p.closerToCenterThan(mod.getPlayer().position(), 24)
+                        && WorldHelper.isSourceBlock(mod, p, true), Blocks.LAVA)));
+        Predicate<BlockPos> goodObsidian = p -> p.closerToCenterThan(mod.getPlayer().position(), localCast ? 32 : 800)
+                && WorldHelper.canBreak(mod, p) && !WorldHelper.dropWouldBurn(mod, p);
+        if (mod.getBlockTracker().anyFound(goodObsidian, Blocks.OBSIDIAN) || mod.getEntityTracker().itemDropped(Items.OBSIDIAN)) {
 
             setDebugState("Mining/Collecting obsidian");
-            _placeObsidianTask = null;
             // lava crust obsidian is 9 seconds of digging to watch the drop burn. leave it be, the bucket cast below scoops that
             // same lava and makes obsidian that lands on something. obsidian with a floor under it still beats a cast
             return new MineAndCollectTask(new ItemTarget(Items.OBSIDIAN, _count), new Block[]{Blocks.OBSIDIAN}, MiningRequirement.DIAMOND)
-                    .onlyWhere(p -> !WorldHelper.dropWouldBurn(mod, p));
+                    .onlyWhere(goodObsidian);
         }
 
         if (WorldHelper.getCurrentDimension() == Dimension.NETHER) {
@@ -164,35 +144,28 @@ public class CollectObsidianTask extends ResourceTask {
             return new TradeWithPiglinsTask(gold_buffer, Items.OBSIDIAN, _count);
         }
 
-        // the cast bans its own cell when it's ruined or its lava got loose, and then sits there waiting for someone to
-        // move it. that someone is us
-        if (_placeObsidianTask != null && mod.getBlockTracker().unreachable(_placeObsidianTask.getPos())) {
-            _placeObsidianTask = null;
+        if (!mod.getItemStorage().hasItem(Items.WATER_BUCKET)) {
+            return TaskCatalogue.getItemTask(Items.WATER_BUCKET, 1);
         }
-        if (_placeObsidianTask == null) {
-            if (!mod.getItemStorage().hasItem(Items.WATER_BUCKET)) {
-                return TaskCatalogue.getItemTask(Items.WATER_BUCKET, 1);
+        if (!mod.getItemStorage().hasItem(Items.LAVA_BUCKET)) {
+            _searchY = mod.getPlayer().getBlockY();
+            if (_fetch == null) {
+                _searchStart = WorldHelper.getTicks();
+                _fetch = new CollectBucketLiquidTask.CollectLavaBucketTask(1)
+                        .leaveAlone(p -> GameClock.since(_searchStart, WorldHelper.getTicks()) < 20 * 60
+                                && !LavaHunt.inBand(p.getY(), _searchY));
             }
-            if (!mod.getItemStorage().hasItem(Items.LAVA_BUCKET)) {
-                _searchY = mod.getPlayer().getBlockY();
-                if (_fetch == null) {
-                    _searchStart = WorldHelper.getTicks();
-                    _fetch = new CollectBucketLiquidTask.CollectLavaBucketTask(1)
-                            .leaveAlone(p -> GameClock.since(_searchStart, WorldHelper.getTicks()) < 20 * 60
-                                    && !LavaHunt.inBand(p.getY(), _searchY));
-                }
-                return _fetch;
-            }
-            _fetch = null;
-            if (subTask() instanceof TimeoutWanderTask walk && !walk.isFinished(mod)) return walk;
-            BlockPos goodPos = findMold(mod);
-            if (goodPos != null) {
-                _lastMold = goodPos;
-                _placeObsidianTask = new PlaceObsidianBucketTask(goodPos);
-            } else {
-                setDebugState("Walking until we find a spot to place obsidian");
-                return new TimeoutWanderTask(5);
-            }
+            return _fetch;
+        }
+        _fetch = null;
+        if (subTask() instanceof TimeoutWanderTask walk && !walk.isFinished(mod)) return walk;
+        BlockPos goodPos = findMold(mod);
+        if (goodPos != null) {
+            _lastMold = goodPos;
+            _placeObsidianTask = new PlaceObsidianBucketTask(goodPos);
+        } else {
+            setDebugState("Walking until we find a spot to place obsidian");
+            return new TimeoutWanderTask(5);
         }
         setDebugState("Placing Obsidian");
         return _placeObsidianTask;
@@ -200,8 +173,7 @@ public class CollectObsidianTask extends ResourceTask {
 
     @Override
     protected void onResourceStop(AltoClef mod, adris.altoclef.tasksystem.Task interruptTask) {
-        //mod.getBlockTracker().stopTracking(Blocks.LAVA);
-        //mod.getBlockTracker().stopTracking(Blocks.WATER);
+        mod.getBlockTracker().stopTracking(Blocks.LAVA);
         mod.getBlockTracker().stopTracking(Blocks.OBSIDIAN);
         mod.getBehaviour().pop();
     }
