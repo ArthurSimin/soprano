@@ -192,6 +192,8 @@ struct Inner {
     swapped: Option<String>,
     // don't try the same one every five seconds when it doesn't work
     gave_up: bool,
+    // about to restart into the new launcher, no new jobs
+    quitting: bool,
     scanner: Scanner,
     main_jars: Vec<Jar>,
     jars: BTreeMap<String, Vec<Jar>>,
@@ -354,6 +356,7 @@ impl Launcher {
             launcher: None,
             swapped: None,
             gave_up: false,
+            quitting: false,
             scanner: Scanner::default(),
             main_jars: vec![],
             jars: BTreeMap::new(),
@@ -460,7 +463,7 @@ impl Launcher {
     // one job at a time. whatever happens inside, the phase goes back to idle and the error ends up on screen
     fn job(&self, phase: Phase, quiet: bool, f: impl FnOnce() -> Result<()>) -> Result<()> {
         self.change(|i| {
-            if i.phase != Phase::Idle {
+            if i.phase != Phase::Idle || i.quitting {
                 return Err(Error::new(Code::Unknown, "busy"));
             }
             i.phase = phase;
@@ -732,9 +735,14 @@ impl Launcher {
         result.map(|()| self.exe.clone())
     }
 
-    // true while something is changing files, which is a bad moment to quit
-    pub fn busy(&self) -> bool {
-        !matches!(self.lock().phase, Phase::Idle | Phase::Checking)
+    // asks if now is a good moment to quit, and keeps it one. halfway through a swap there's no jar in the mods folder
+    pub fn quitting(&self, yes: bool) -> Result<()> {
+        let mut i = self.lock();
+        if yes && !matches!(i.phase, Phase::Idle | Phase::Checking) {
+            return Err(Error::new(Code::Unknown, "busy"));
+        }
+        i.quitting = yes;
+        Ok(())
     }
 
     // every few seconds. finishes an update that was waiting for minecraft to close, and keeps ourselves up to date

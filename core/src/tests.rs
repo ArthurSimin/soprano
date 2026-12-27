@@ -333,6 +333,20 @@ fn updates_itself() {
 }
 
 #[test]
+fn nothing_starts_while_quitting() {
+    let s = Setup::new();
+    let l = s.launcher();
+    l.check(true).unwrap();
+    l.lock().phase = Phase::Installing;
+    assert!(l.quitting(true).is_err());
+    l.lock().phase = Phase::Idle;
+    l.quitting(true).unwrap();
+    assert!(l.install().is_err());
+    l.quitting(false).unwrap();
+    l.install().unwrap();
+}
+
+#[test]
 fn waiting_never_gets_stuck() {
     let s = Setup::new();
     s.mod_file("soprano.jar", soprano("1.3.0-nightly.15", "~26.4"));

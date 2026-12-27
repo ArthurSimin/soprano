@@ -24,8 +24,11 @@ pub fn swap(new: &Path, exe: &Path) -> Result<()> {
     }
     let (staged, old) = (beside(exe, "new"), beside(exe, "old"));
     let done = fs::copy(new, &staged).map(|_| ()).and_then(|()| {
-        // left from an update earlier today that nobody restarted for
-        let _ = fs::remove_file(&old);
+        // when the old one won't go it's the one that's running, from an update earlier today that nobody restarted
+        // for. then nothing is running at exe and it can just be replaced
+        if fs::remove_file(&old).is_err() && old.exists() {
+            return fs::rename(&staged, exe);
+        }
         fs::rename(exe, &old)?;
         fs::rename(&staged, exe).inspect_err(|_| {
             let _ = fs::rename(&old, exe);
@@ -54,6 +57,25 @@ mod tests {
         fs::write(&new, "MZ three").unwrap();
         swap(&new, &exe).unwrap();
         assert_eq!(fs::read(&exe).unwrap(), b"MZ three");
+        clean_up(&exe);
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 2);
+    }
+
+    // plain files don't show any of this, windows only gets difficult about programs that are running
+    #[cfg(windows)]
+    #[test]
+    fn swaps_twice_while_running() {
+        let t = tempfile::tempdir().unwrap();
+        let (exe, new) = (t.path().join("SopranoLauncher.exe"), t.path().join("download"));
+        fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
+        let mut running = std::process::Command::new(&exe).args(["-n", "30", "127.0.0.1"]).spawn().unwrap();
+        for text in ["MZ two", "MZ three", "MZ four"] {
+            fs::write(&new, text).unwrap();
+            swap(&new, &exe).unwrap();
+            assert_eq!(fs::read_to_string(&exe).unwrap(), text);
+        }
+        running.kill().unwrap();
+        running.wait().unwrap();
         clean_up(&exe);
         assert_eq!(fs::read_dir(t.path()).unwrap().count(), 2);
     }

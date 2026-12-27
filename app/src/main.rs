@@ -109,13 +109,15 @@ async fn dismiss_error(l: Shared<'_>) -> Result<()> {
 
 #[tauri::command]
 async fn update_launcher(l: Shared<'_>, app: AppHandle) -> Result<()> {
-    if l.busy() {
-        return Err(Error::new(Code::Unknown, "busy"));
-    }
     let exe = off_thread(&l, |l| l.update_self()).await?;
+    // they may have clicked install during that download. then it's in place, and restarting can wait
+    l.quitting(true)?;
     // or the new one finds us still here, brings us to the front and leaves
     tauri_plugin_single_instance::destroy(&app);
-    std::process::Command::new(&exe).spawn().map_err(|e| Error::new(Code::File, e.to_string()))?;
+    if let Err(e) = std::process::Command::new(&exe).spawn() {
+        l.quitting(false)?;
+        return Err(Error::new(Code::File, e.to_string()));
+    }
     app.exit(0);
     Ok(())
 }
