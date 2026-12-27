@@ -1,0 +1,42 @@
+# push a launcher-vX.Y.Z tag and this builds the exe and makes it the repo's latest release.
+# the launcher finds its own updates by that tag, and the download link everyone uses is releases/latest
+
+name: Launcher release
+
+on:
+  push:
+    tags:
+      - 'launcher-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Check the tag matches the version
+      shell: bash
+      run: |
+        VERSION="${GITHUB_REF_NAME#launcher-v}"
+        grep -q "^version = \"${VERSION}\"$" Cargo.toml || { echo "::error::Cargo.toml doesn't say ${VERSION}"; exit 1; }
+        [ -f "docs/release-notes/${VERSION}.md" ] || { echo "::error::docs/release-notes/${VERSION}.md is missing"; exit 1; }
+        echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+    - name: Test
+      run: cargo test --locked
+
+    - name: Build
+      run: cargo build --release --locked -p soprano-launcher
+
+    - name: Create the release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        sha256sum target/release/SopranoLauncher.exe
+        gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Soprano Launcher ${VERSION}" \
+          --notes-file "docs/release-notes/${VERSION}.md" target/release/SopranoLauncher.exe

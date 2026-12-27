@@ -95,11 +95,14 @@ pub struct Profile<'a> {
     pub mods_folder: Option<String>,
 }
 
+fn icon() -> String {
+    use base64::Engine;
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(ICON))
+}
+
 fn apply(profile: &mut Value, p: &Profile, now: &str) {
     if !profile.is_object() {
-        use base64::Engine;
-        let icon = base64::engine::general_purpose::STANDARD.encode(ICON);
-        *profile = json!({ "created": now, "icon": format!("data:image/png;base64,{icon}"), "lastUsed": now });
+        *profile = json!({ "created": now, "icon": icon(), "lastUsed": now });
     }
     let o = profile.as_object_mut().expect("made sure of that right above");
     o.insert("name".into(), json!(p.name));
@@ -153,6 +156,10 @@ pub fn write_profile(dir: &Path, backup_dir: &Path, p: &Profile, now: &str, laun
         }
         // the launcher puts the last played profile up front
         new["lastUsed"] = json!(now);
+        // a newer logo is nice to have but not worth making anyone close the launcher for, so it's not part of apply
+        if new["icon"].as_str().is_some_and(|i| i.starts_with("data:")) {
+            new["icon"] = json!(icon());
+        }
         root["profiles"][&p.key] = new;
         let backup = backup_dir.join(file.file_name().unwrap_or_default());
         if !backup.exists() {

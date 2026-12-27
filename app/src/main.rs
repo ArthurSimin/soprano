@@ -13,6 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
 
 const DISCORD: &str = "https://discord.gg/ccjQaGSSkT";
 const WEBSITE: &str = "https://soprano.jusjcb.xyz";
+// always the launcher, the jars never get marked as latest
+const LAUNCHER: &str = "https://github.com/AverWasTaken/soprano/releases/latest";
 const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 const TICK: Duration = Duration::from_secs(5);
 // github allows 60 of these an hour without an account
@@ -89,6 +91,7 @@ async fn open_link(l: Shared<'_>, which: String) -> Result<()> {
     off_thread(&l, move |l| match which.as_str() {
         "discord" => show(DISCORD),
         "website" => show(WEBSITE),
+        "launcher" => show(LAUNCHER),
         "release" => l.release_url().map_or(Ok(()), show),
         _ => Err(Error::new(Code::Unknown, format!("no link called {which}"))),
     })
@@ -102,6 +105,19 @@ async fn dismiss_error(l: Shared<'_>) -> Result<()> {
         Ok(())
     })
     .await
+}
+
+#[tauri::command]
+async fn update_launcher(l: Shared<'_>, app: AppHandle) -> Result<()> {
+    if l.busy() {
+        return Err(Error::new(Code::Unknown, "busy"));
+    }
+    let exe = off_thread(&l, |l| l.update_self()).await?;
+    // or the new one finds us still here, brings us to the front and leaves
+    tauri_plugin_single_instance::destroy(&app);
+    std::process::Command::new(&exe).spawn().map_err(|e| Error::new(Code::File, e.to_string()))?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -144,7 +160,7 @@ fn setup(app: &AppHandle) -> std::result::Result<(), Box<dyn std::error::Error>>
     let emit = move |s: Snapshot| {
         let _ = handle.emit("state", s);
     };
-    let launcher = Launcher::new(data, minecraft_dir(), Box::new(Web::new()), Box::new(windows::Windows), Box::new(emit));
+    let launcher = Launcher::new(data, minecraft_dir(), std::env::current_exe()?, Box::new(Web::new()), Box::new(windows::Windows), Box::new(emit));
     let launcher = Arc::new(launcher);
     app.manage(launcher.clone());
     background(launcher);
@@ -182,7 +198,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, select_line, check, install, play, open_mods, choose_folder, reset_folder, set_setting,
-            open_link, dismiss_error, win_minimize, win_close
+            open_link, dismiss_error, update_launcher, win_minimize, win_close
         ])
         .run(tauri::generate_context!())
         .expect("the window didn't open");

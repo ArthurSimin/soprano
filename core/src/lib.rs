@@ -4,6 +4,7 @@ mod minecraft;
 mod mods;
 mod net;
 mod releases;
+mod selfupdate;
 mod version;
 
 use std::collections::BTreeMap;
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub use error::{Code, Error, Result};
 pub use net::{Net, Web, allowed};
 use mods::{Jar, Scanner};
-use releases::{Build, Line, Role};
+use releases::{Build, LauncherBuild, Line, Role};
 use version::ModVersion;
 
 const STALE_MS: u64 = 10 * 60 * 1000;
@@ -74,6 +75,14 @@ pub struct State {
     pub mods: ModsState,
     pub settings: Settings,
     pub minecraft_found: bool,
+    pub launcher_update: Option<LauncherUpdate>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LauncherUpdate {
+    pub version: String,
+    // already in place, only needs a restart
+    pub ready: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -178,6 +187,11 @@ struct Inner {
     error: Option<Error>,
     // the line whose update sits in downloads/ until minecraft lets go of the old jar
     waiting: Option<String>,
+    // a newer launcher than this one, and the version that's already sitting where our exe was
+    launcher: Option<LauncherBuild>,
+    swapped: Option<String>,
+    // don't try the same one every five seconds when it doesn't work
+    gave_up: bool,
     scanner: Scanner,
     main_jars: Vec<Jar>,
     jars: BTreeMap<String, Vec<Jar>>,
@@ -193,11 +207,14 @@ struct Folder {
 pub struct Launcher {
     data: PathBuf,
     minecraft: PathBuf,
+    // where we were started from. asked once, after a swap windows still says the old name
+    exe: PathBuf,
     net: Box<dyn Net>,
     host: Box<dyn Host>,
     on_change: Box<dyn Fn(State) + Send + Sync>,
     inner: Mutex<Inner>,
     emitting: Mutex<()>,
+    self_updating: Mutex<()>,
 }
 
 fn now_ms() -> u64 {
@@ -318,11 +335,13 @@ impl Launcher {
     pub fn new(
         data: PathBuf,
         minecraft: PathBuf,
+        exe: PathBuf,
         net: Box<dyn Net>,
         host: Box<dyn Host>,
         on_change: Box<dyn Fn(State) + Send + Sync>,
     ) -> Self {
         let cache: Cache = read_json(&data.join("releases.json"));
+        selfupdate::clean_up(&exe);
         let mut inner = Inner {
             config: read_json(&data.join("config.json")),
             lines: releases::parse(&cache.json).unwrap_or_default(),
@@ -332,12 +351,25 @@ impl Launcher {
             progress: None,
             error: None,
             waiting: None,
+            launcher: None,
+            swapped: None,
+            gave_up: false,
             scanner: Scanner::default(),
             main_jars: vec![],
             jars: BTreeMap::new(),
         };
         inner.rescan(&minecraft);
-        Self { data, minecraft, net, host, on_change, inner: Mutex::new(inner), emitting: Mutex::new(()) }
+        Self {
+            data,
+            minecraft,
+            exe,
+            net,
+            host,
+            on_change,
+            inner: Mutex::new(inner),
+            emitting: Mutex::new(()),
+            self_updating: Mutex::new(()),
+        }
     }
 
     // a panic in one command shouldn't brick every one after it
@@ -401,6 +433,10 @@ impl Launcher {
                 tutorial: i.config.tutorial,
             },
             minecraft_found: minecraft::found(&self.minecraft),
+            launcher_update: i.launcher.as_ref().map(|b| LauncherUpdate {
+                version: b.version.clone(),
+                ready: i.swapped.as_ref() == Some(&b.version),
+            }),
         }
     }
 
@@ -467,6 +503,8 @@ impl Launcher {
             i.cache.etag = etag;
         }
         i.cache.checked_at = now_ms();
+        i.launcher = releases::launcher_update(&i.cache.json, env!("CARGO_PKG_VERSION"));
+        i.gave_up = false;
         // only a cache. if it can't be written we ask again next time
         let _ = fs::create_dir_all(&self.data);
         let _ = minecraft::write_atomic(&self.data.join("releases.json"), &serde_json::to_vec(&i.cache).unwrap_or_default());
@@ -670,8 +708,46 @@ impl Launcher {
         });
     }
 
-    // every few seconds. finishes an update that was waiting for minecraft to close
+    // puts the newer launcher where this one is. the caller starts it, we just hand back where it lives
+    pub fn update_self(&self) -> Result<PathBuf> {
+        // the background one and the button can meet here, the second just finds it done
+        let _turn = self.self_updating.lock().unwrap_or_else(|e| e.into_inner());
+        let (build, swapped) = {
+            let i = self.lock();
+            (i.launcher.clone(), i.swapped.clone())
+        };
+        let build = build.ok_or_else(|| Error::new(Code::NoBuild, "no newer launcher"))?;
+        if swapped.as_ref() == Some(&build.version) {
+            return Ok(self.exe.clone());
+        }
+        let dir = self.data.join("launcher");
+        fs::create_dir_all(&dir).map_err(|e| Error::file(&dir, e))?;
+        let file = dir.join(&build.asset.name);
+        let result = self.net.download(&build.asset, &file, &|_| {}).and_then(|()| selfupdate::swap(&file, &self.exe));
+        let _ = fs::remove_dir_all(&dir);
+        self.change(|i| match &result {
+            Ok(()) => i.swapped = Some(build.version.clone()),
+            Err(_) => i.gave_up = true,
+        });
+        result.map(|()| self.exe.clone())
+    }
+
+    // true while something is changing files, which is a bad moment to quit
+    pub fn busy(&self) -> bool {
+        !matches!(self.lock().phase, Phase::Idle | Phase::Checking)
+    }
+
+    // every few seconds. finishes an update that was waiting for minecraft to close, and keeps ourselves up to date
     pub fn tick(&self) {
+        let ourselves = {
+            let i = self.lock();
+            let new = i.launcher.as_ref().is_some_and(|b| i.swapped.as_ref() != Some(&b.version));
+            new && i.config.auto_update && !i.gave_up && i.phase == Phase::Idle
+        };
+        if ourselves {
+            // quiet, there's a button for it when this doesn't work
+            let _ = self.update_self();
+        }
         if self.lock().waiting.is_none() {
             return;
         }

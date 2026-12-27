@@ -49,6 +49,8 @@ type State = {
   }
 
   settings: { nightly: boolean, autoUpdate: boolean, tutorial: boolean /* show the first run tutorial */ }
+  launcherUpdate: null | { version: string, ready: boolean }   // a newer Soprano Launcher. ready: already in place,
+                                   // only needs a restart. with auto-update on that happens by itself in the background
   minecraftFound: boolean          // false: the official Minecraft Launcher was never run on this PC
 }
 
@@ -83,7 +85,8 @@ type Installed = { version: string, kind: 'release' | 'dev' | 'baritone', file: 
 | `choose_folder` | | folder picker for this line's game folder. Cancelling changes nothing |
 | `reset_folder` | | back to the default folder |
 | `set_setting` | `{ key: 'nightly' \| 'autoUpdate' \| 'tutorial', value: boolean }` | |
-| `open_link` | `{ which: 'release' \| 'discord' \| 'website' }` | opens the browser. `release` is the target's page |
+| `open_link` | `{ which: 'release' \| 'discord' \| 'website' \| 'launcher' }` | opens the browser. `release` is the target's page |
+| `update_launcher` | | installs the new launcher if it isn't `ready` yet, then restarts the app. The window closes and opens again. Rejects when it can't, then offer `open_link launcher` to download it by hand |
 | `dismiss_error` | | |
 | `win_minimize`, `win_close` | | the window has no system title bar, the UI draws it. Drag areas get `data-tauri-drag-region` |
 

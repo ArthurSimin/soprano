@@ -103,7 +103,11 @@ impl Setup {
 
     fn launcher(&self) -> Launcher {
         let w = &self.world;
-        Launcher::new(self.dir.path().join("data"), self.mc(""), Box::new(w.clone()), Box::new(w.clone()), Box::new(|_| {}))
+        let exe = self.dir.path().join("SopranoLauncher.exe");
+        if !exe.exists() {
+            fs::write(&exe, "MZ old").unwrap();
+        }
+        Launcher::new(self.dir.path().join("data"), self.mc(""), exe, Box::new(w.clone()), Box::new(w.clone()), Box::new(|_| {}))
     }
 
     fn profile(&self, key: &str) -> Value {
@@ -299,6 +303,33 @@ fn tutorial_shows_until_its_done() {
     assert!(s.launcher().state().settings.tutorial);
     s.launcher().set_setting("tutorial", false).unwrap();
     assert!(!s.launcher().state().settings.tutorial);
+}
+
+#[test]
+fn updates_itself() {
+    let s = Setup::new();
+    let sha = "a".repeat(64);
+    let v = "launcher-v999.0.0";
+    s.world.0.list.lock().unwrap().push(json!({ "tag_name": v, "name": "Soprano Launcher", "html_url": "", "assets": [
+        { "name": "SopranoLauncher.exe", "size": 6, "digest": format!("sha256:{sha}"), "browser_download_url": "" }] }));
+    s.world.0.jars.lock().unwrap().insert("SopranoLauncher.exe".into(), b"MZ new".to_vec());
+    let exe = s.dir.path().join("SopranoLauncher.exe");
+    let l = s.launcher();
+    l.set_setting("autoUpdate", false).unwrap();
+    l.check(true).unwrap();
+    l.tick();
+    assert!(!l.state().launcher_update.unwrap().ready);
+    assert_eq!(fs::read(&exe).unwrap(), b"MZ old");
+    l.set_setting("autoUpdate", true).unwrap();
+    l.tick();
+    l.tick();
+    assert!(l.state().launcher_update.unwrap().ready);
+    assert_eq!(fs::read(&exe).unwrap(), b"MZ new");
+    assert_eq!(l.update_self().unwrap(), exe);
+    assert_eq!(s.world.0.downloads.load(Ordering::SeqCst), 1);
+    // the next start takes the old one out
+    s.launcher();
+    assert!(!s.dir.path().join("SopranoLauncher.exe.old").exists());
 }
 
 #[test]

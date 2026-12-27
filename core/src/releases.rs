@@ -15,6 +15,8 @@ struct Raw {
     name: Option<String>,
     #[serde(default)]
     draft: bool,
+    #[serde(default)]
+    prerelease: bool,
     body: Option<String>,
     html_url: String,
     published_at: Option<String>,
@@ -36,6 +38,43 @@ pub struct Asset {
     pub size: u64,
     pub sha256: String,
     pub url: String,
+}
+
+// the launcher's own releases sit in the same list
+const LAUNCHER_PREFIX: &str = "launcher-v";
+const LAUNCHER_EXE: &str = "SopranoLauncher.exe";
+
+#[derive(Clone, Debug)]
+pub struct LauncherBuild {
+    pub version: String,
+    pub asset: Asset,
+}
+
+fn installable(assets: &[RawAsset], name: &str) -> Option<Asset> {
+    let a = assets.iter().find(|a| a.name == name)?;
+    // no checksum, no install
+    let sha256 = a.digest.as_deref()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+    let ok = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit()) && a.size > 0;
+    ok.then(|| Asset { name: name.to_owned(), size: a.size, sha256, url: a.browser_download_url.clone() })
+}
+
+// the newest launcher that's newer than the one running, if any
+pub fn launcher_update(json: &str, running: &str) -> Option<LauncherBuild> {
+    let plain = |s: &str| ModVersion::parse(s).filter(|v| v.nightly.is_none() && !v.any_version);
+    let mut best: Option<(ModVersion, LauncherBuild)> = None;
+    let running = plain(running)?;
+    for raw in serde_json::from_str::<Vec<serde_json::Value>>(json).ok()? {
+        let Ok(raw) = serde_json::from_value::<Raw>(raw) else { continue };
+        let Some(name) = raw.tag_name.strip_prefix(LAUNCHER_PREFIX).filter(|_| !raw.draft && !raw.prerelease) else { continue };
+        let Some(version) = plain(name) else { continue };
+        if !version.newer_than(best.as_ref().map_or(&running, |b| &b.0)) {
+            continue;
+        }
+        if let Some(asset) = installable(&raw.assets, LAUNCHER_EXE) {
+            best = Some((version, LauncherBuild { version: name.to_owned(), asset }));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 #[derive(Clone, Debug)]
@@ -146,14 +185,7 @@ pub fn parse(json: &str) -> Result<Vec<Line>, serde_json::Error> {
         let Some(raw_version) = raw.tag_name.strip_prefix(TAG_PREFIX) else { continue };
         let Some(version) = ModVersion::parse(raw_version) else { continue };
         let Some(mc) = raw.name.as_deref().and_then(minecraft_in_title) else { continue };
-        let asset = |flavor: &str| {
-            let want = format!("soprano-{flavor}-fabric-{raw_version}.jar");
-            let a = raw.assets.iter().find(|a| a.name == want)?;
-            // no checksum, no install
-            let sha256 = a.digest.as_deref()?.strip_prefix("sha256:")?.to_ascii_lowercase();
-            let ok = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit()) && a.size > 0;
-            ok.then(|| Asset { name: want, size: a.size, sha256, url: a.browser_download_url.clone() })
-        };
+        let asset = |flavor: &str| installable(&raw.assets, &format!("soprano-{flavor}-fabric-{raw_version}.jar"));
         let Some(api) = asset("api") else { continue };
         let id = line_id(mc, version.any_version);
         let build = Build {
@@ -244,6 +276,25 @@ pub mod tests {
         assert_eq!(roles, [Role::Any, Role::Main, Role::Retired]);
         let names: Vec<String> = lines.iter().map(Line::profile_name).collect();
         assert_eq!(names, ["Soprano Any Version", "Soprano 26.4", "Soprano 26.4 Any Version"]);
+    }
+
+    #[test]
+    fn finds_newer_launchers() {
+        let r = |tag: &str, pre: bool| {
+            serde_json::json!({ "tag_name": tag, "name": "Soprano Launcher", "prerelease": pre, "html_url": "", "assets": [
+                { "name": "SopranoLauncher.exe", "size": 5, "digest": format!("sha256:{}", "a".repeat(64)), "browser_download_url": tag }] })
+        };
+        let sha = "a".repeat(64);
+        let json = serde_json::json!([
+            r("launcher-v1.0.1", false), r("launcher-v1.10.0", false), r("launcher-v1.9.0", false), r("launcher-v2.0.0", true),
+            release("1.3.0", "Soprano v1.3.0 (26.4)", &sha, 5),
+        ])
+        .to_string();
+        let newest = |running: &str| launcher_update(&json, running).map(|b| b.version);
+        assert_eq!(newest("1.0.0").as_deref(), Some("1.10.0"));
+        assert_eq!(newest("1.10.0"), None);
+        // and they don't show up as a minecraft version
+        assert_eq!(parse(&json).unwrap().len(), 1);
     }
 
     #[test]
