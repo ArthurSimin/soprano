@@ -98,20 +98,19 @@ public class ContainerSubTracker extends Tracker {
     }
 
     public void onServerTick() {
-        if (Minecraft.getInstance().player == null)
+        if (!_containerOpen || Minecraft.getInstance().player == null)
             return;
         // If we haven't registered interacting with a block, try the currently "looking at" block
-        if (_containerOpen && _lastBlockPosInteraction == null && _lastBlockInteraction == null) {
+        if (_lastBlockPosInteraction == null && _lastBlockInteraction == null) {
             if (Minecraft.getInstance().hitResult instanceof BlockHitResult bhit) {
                 Debug.logInternal("Screen open but no block interaction detected, using the block we're currently looking at.");
-                _lastBlockPosInteraction = bhit.getBlockPos();
-                _lastBlockInteraction = _mod.getWorld().getBlockState(_lastBlockPosInteraction).getBlock();
+                onBlockInteract(bhit.getBlockPos(), _mod.getWorld().getBlockState(bhit.getBlockPos()).getBlock());
             }
         }
-        if (_containerOpen && _lastBlockPosInteraction != null && _lastBlockInteraction != null) {
+        if (_lastBlockPosInteraction != null && _lastBlockInteraction != null) {
             BlockPos containerPos = _lastBlockPosInteraction;
             AbstractContainerMenu handler = Minecraft.getInstance().player.containerMenu;
-            if (handler == null)
+            if (handler == null || handler == Minecraft.getInstance().player.inventoryMenu)
                 return;
 
             HashMap<BlockPos, ContainerCache> dimCache = _containerCaches.get(WorldHelper.getCurrentDimension());
@@ -277,6 +276,8 @@ public class ContainerSubTracker extends Tracker {
 
     @Override
     protected void reset() {
+        onScreenClose();
+        _enderChestCache = null;
         for (Dimension key : _containerCaches.keySet()) {
             _containerCaches.get(key).clear();
         }
