@@ -1,5 +1,6 @@
 package adris.altoclef.tasks.construction;
 
+import adris.altoclef.tasks.construction.schematic.CountStep;
 import adris.altoclef.tasks.construction.schematic.GatherPlan;
 import adris.altoclef.trackers.storage.ContainerCache;
 import adris.altoclef.trackers.storage.ContainerType;
@@ -66,6 +67,21 @@ public class SchematicChestTest {
             List.of(new GatherPlan.Slot(WHITE, 2, 64), GatherPlan.Slot.empty()), id -> 64);
         assertEquals(Map.of(WHITE, 7, BLACK, 6), plan.batch());
         assertTrue(plan.ungettable().isEmpty());
+    }
+
+    @Test
+    public void aFullBagOfBuildingBlocksCanMakeRoomForTheNextChestTrip() {
+        var menu = ChestMenu.threeRows(1, bag());
+        menu.getSlot(0).set(new ItemStack(Items.CONCRETE.white(), 64));
+        var need = Map.of(WHITE, 5000);
+        var have = Map.of(WHITE, 36 * 64);
+        var stock = SchematicChestTask.stock(List.of(cache(1, menu)), need, have);
+        var plan = GatherPlan.plan(need, have, stock::containsKey,
+            java.util.Collections.nCopies(36, new GatherPlan.Slot(WHITE, 64, 64)), id -> 64);
+        assertTrue(plan.bagFull());
+        assertEquals(CountStep.Next.BUILD, CountStep.next(false, need, false, plan, false, have));
+        assertEquals(CountStep.Next.BAG_FULL, CountStep.next(false, need, false, plan, true, have));
+        assertEquals(CountStep.Next.BAG_FULL, CountStep.next(false, need, false, plan, false, Map.of(GLASS, 64)));
     }
 
     @Test

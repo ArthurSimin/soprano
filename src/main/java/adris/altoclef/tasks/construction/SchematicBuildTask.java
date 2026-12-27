@@ -496,7 +496,7 @@ public class SchematicBuildTask extends Task {
         } else {
             stuck = guard.round(correct);
         }
-        switch (CountStep.next(ended, rest.isEmpty(), stuck, plan.bagFull(), plan.nothingToGet(), missing != null)) {
+        switch (CountStep.next(ended, rest, stuck, plan, missing != null, have)) {
             case DONE -> {
                 memory.finished();
                 if (TaskActivity.tracked(this) && Baritone.settings().notificationOnBuildFinished.value) {
