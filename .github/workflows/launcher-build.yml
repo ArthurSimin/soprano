@@ -1,5 +1,4 @@
-# tests and builds the launcher for both systems. launcher-ci.yml and launcher-release.yml both run this one, so what
-# gets released is built the same way as what got tested
+# tests and builds the launcher for both systems, launcher-ci.yml runs it. it never publishes anything
 
 name: Launcher build
 

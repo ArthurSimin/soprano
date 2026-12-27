@@ -90,10 +90,6 @@ cargo build --release -p soprano-launcher
 
 The program is `target/release/SopranoLauncher`. To try it without touching your real `.minecraft`, set `SOPRANO_MINECRAFT_DIR` and `SOPRANO_LAUNCHER_DATA` to other folders.
 
-## Release
-
-Set the version in `Cargo.toml`, write `docs/release-notes/<version>.md`, then push a `launcher-v<version>` tag. The [release workflow](.github/workflows/launcher-release.yml) tests and builds both programs and publishes them as the latest release. It needs GitHub Actions turned on for the repo. The file names have to stay the same, the launcher looks for its updates by name.
-
 ## License
 
 LGPL-3.0

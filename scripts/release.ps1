@@ -1,5 +1,4 @@
-# builds the exe people download, from the tag on github and nothing else. launcher-release.yml does
-# this and the linux one when actions are on, this is for doing it by hand. a release made this way has no linux file
+# builds the exe people download, from the tag on github and nothing else. actions are off in this repo.
 #   powershell -File scripts\release.ps1 1.0.1
 # then: gh release create launcher-v1.0.1 --verify-tag --latest --title "Soprano Launcher 1.0.1" `
 #         --notes-file docs\release-notes\1.0.1.md C:\soprano-release\target\release\SopranoLauncher.exe
