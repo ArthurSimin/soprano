@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -77,16 +77,38 @@ fn flatpak_dir(home: &Path) -> PathBuf {
     home.join(".var/app").join(FLATPAK).join(".minecraft")
 }
 
-// whichever one has been opened before. with both, the normal one
-fn use_flatpak(home: &Path, native: bool) -> bool {
-    let normal = native && home.join(".minecraft").join(PROFILES).is_file();
-    !normal && (flatpak_dir(home).join(PROFILES).is_file() || (!native && home.join(".var/app").join(FLATPAK).is_dir()))
+// its folder stays behind when it gets uninstalled, so only flatpak itself knows
+fn flatpak_installed() -> bool {
+    let mut cmd = Command::new("flatpak");
+    cmd.args(["info", FLATPAK]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+// with both installed it's the normal one, unless only the flatpak has ever been opened
+fn use_flatpak(home: &Path, native: bool, flatpak: bool) -> bool {
+    let opened = |dir: PathBuf| dir.join(PROFILES).is_file();
+    flatpak && (!native || (opened(flatpak_dir(home)) && !opened(home.join(".minecraft"))))
+}
+
+// flatpak run starts fine and only then finds out it can't. when it works it stays around as long as the launcher does,
+// or leaves happy because one was already open
+fn failed_within(child: &mut Child, time: Duration) -> Option<ExitStatus> {
+    let start = Instant::now();
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Some(status).filter(|s| !s.success());
+        }
+        if start.elapsed() >= time {
+            return None;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 impl Linux {
     pub fn find() -> Self {
         let home = std::env::home_dir().unwrap_or_default();
-        let flatpak = use_flatpak(&home, native().is_some());
+        let flatpak = use_flatpak(&home, native().is_some(), flatpak_installed());
         Self { home, flatpak }
     }
 
@@ -116,6 +138,11 @@ impl Host for Linux {
         // its own group, or ctrl+c in the terminal we were started from takes the game down too
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
         let mut child = cmd.spawn().map_err(|e| Error::new(Code::NoMinecraft, e.to_string()))?;
+        if self.flatpak
+            && let Some(status) = failed_within(&mut child, Duration::from_secs(2))
+        {
+            return Err(Error::new(Code::NoMinecraft, format!("flatpak run {FLATPAK}: {status}")));
+        }
         // someone has to wait for it, or it stays around as a zombie
         thread::spawn(move || child.wait());
         Ok(())
@@ -160,20 +187,33 @@ mod tests {
     }
 
     #[test]
+    fn notices_when_it_fails_right_away() {
+        let run = |script: &str| Command::new("sh").args(["-c", script]).spawn().unwrap();
+        let time = Duration::from_millis(500);
+        assert_eq!(failed_within(&mut run("exit 1"), time).unwrap().code(), Some(1));
+        assert!(failed_within(&mut run("exit 0"), time).is_none());
+        let mut open = run("exec sleep 30");
+        assert!(failed_within(&mut open, time).is_none());
+        open.kill().unwrap();
+        open.wait().unwrap();
+    }
+
+    #[test]
     fn picks_the_minecraft_that_gets_used() {
         let home = std::env::temp_dir().join(format!("soprano-test-home-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
-        assert!(!use_flatpak(&home, true) && !use_flatpak(&home, false));
         let sandbox = flatpak_dir(&home);
         fs::create_dir_all(&sandbox).unwrap();
-        // installed but never opened
-        assert!(!use_flatpak(&home, true) && use_flatpak(&home, false));
-        fs::write(sandbox.join(PROFILES), "{}").unwrap();
-        assert!(use_flatpak(&home, true));
         fs::create_dir_all(home.join(".minecraft")).unwrap();
+        // neither one opened yet
+        assert!(!use_flatpak(&home, true, true) && use_flatpak(&home, false, true));
+        fs::write(sandbox.join(PROFILES), "{}").unwrap();
+        assert!(use_flatpak(&home, true, true));
+        // the flatpak is gone and left its profile behind, the normal one is brand new
+        assert!(!use_flatpak(&home, true, false) && !use_flatpak(&home, false, false));
         fs::write(home.join(".minecraft").join(PROFILES), "{}").unwrap();
-        // left over from a launcher that isn't installed anymore
-        assert!(!use_flatpak(&home, true) && use_flatpak(&home, false));
+        // and the other way around
+        assert!(!use_flatpak(&home, true, true) && use_flatpak(&home, false, true));
         fs::remove_dir_all(home).unwrap();
     }
 }
