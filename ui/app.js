@@ -115,7 +115,7 @@ function actionFor(state, line) {
   const { phase, target, installed, settings, waitingForGame, action, offline, progress } = state;
   const profile = `Soprano ${line?.minecraft}${line?.anyVersion ? " Any Version" : ""}`;
   const playing = `Play opens the Minecraft Launcher. Choose ${profile} and press Play.`;
-  const playable = installed && installed.kind !== "baritone";
+  const playable = installed && installed.kind !== "baritone" && !installed.wrongMinecraft;
   if (phase !== "idle") {
     const busy = {
       checking: ["Checking for updates", "Looking for new releases on GitHub.", "Checking…"],
@@ -146,9 +146,9 @@ function actionFor(state, line) {
     if (playable) return ["Installed build", playing, play];
     return ["No build available", "Pick a different Minecraft version below.", { title: "Unavailable", icon: "info" }];
   }
-  if (action === "switch" && playable) {
+  if (action === "switch" && installed.kind !== "baritone") {
     const change = { ...install, title: "Switch build" };
-    if (!state.minecraftFound) return ["Switch builds", "Switching replaces the installed file and keeps a backup.", change];
+    if (!state.minecraftFound || !playable) return ["Switch builds", "Switching replaces the installed file and keeps a backup.", change];
     return [installed.kind === "dev" ? "Dev build installed" : "Different build installed", playing, play, change];
   }
   if (installed?.kind === "baritone") {

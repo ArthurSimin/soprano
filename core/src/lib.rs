@@ -104,10 +104,12 @@ pub enum Kind {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Installed {
     pub version: String,
     pub kind: Kind,
     pub file: String,
+    pub wrong_minecraft: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -361,7 +363,12 @@ impl Launcher {
             checked_at: Some(i.cache.checked_at).filter(|t| *t > 0),
             lines,
             selected: line.map(|l| l.id.clone()),
-            installed: jar.map(|j| Installed { version: shown(&j.version), kind: kind(j), file: j.file() }),
+            installed: jar.map(|j| Installed {
+                version: shown(&j.version),
+                kind: kind(j),
+                file: j.file(),
+                wrong_minecraft: line.is_some_and(|l| !j.accepts(&l.minecraft)),
+            }),
             target: line.and_then(|l| i.release(l)),
             action: line.map_or(Action::None, |l| action(l, jar, l.target(i.config.nightly))),
             waiting_for_game: line.is_some_and(|l| i.waiting.as_deref() == Some(&l.id)),
@@ -457,13 +464,16 @@ impl Launcher {
     }
 
     pub fn install(&self) -> Result<()> {
-        self.job(Phase::Downloading, false, || self.install_selected(true))
+        self.job(Phase::Downloading, false, || self.install_selected())
     }
 
-    fn install_selected(&self, refresh: bool) -> Result<()> {
+    fn install_selected(&self) -> Result<()> {
+        // only the game holding the jar puts this back. anything else that goes wrong (no internet, full disk) has to
+        // hand the buttons back, or they can't even play what they have
+        self.lock().waiting = None;
         let stale = now_ms().saturating_sub(self.lock().cache.checked_at) > STALE_MS;
         // nightlies get deleted when the next one is out, an old list has dead links in it
-        if refresh && stale {
+        if stale {
             let _ = self.refresh();
         }
         let (line, raw, asset, folder) = {
@@ -497,7 +507,6 @@ impl Launcher {
         };
         let _ = fs::remove_dir_all(&downloads);
         let mut i = self.lock();
-        i.waiting = None;
         if folder.game_dir.is_none() && folder.arg.is_none() {
             i.config.main_line = Some(line.id);
             let config = i.config.clone();
@@ -512,18 +521,21 @@ impl Launcher {
             if !minecraft::found(&self.minecraft) {
                 return Err(Error::new(Code::NoMinecraft, self.minecraft.display().to_string()));
             }
-            let (action, auto, playable) = {
+            let (action, auto, empty) = {
                 let i = self.lock();
                 let line = i.selected().ok_or_else(|| Error::new(Code::NoBuild, "no lines"))?;
                 let jar = i.jar(line);
-                let playable = jar.is_some_and(|j| j.is_soprano() && j.accepts(&line.minecraft));
-                (action(line, jar, line.target(i.config.nightly)), i.config.auto_update, playable)
+                // a jar we can't start is still theirs, the ui asks before replacing it
+                if jar.is_some_and(|j| !j.is_soprano() || !j.accepts(&line.minecraft)) {
+                    return Err(Error::new(Code::Unknown, "the installed jar is for something else, switch builds first"));
+                }
+                (action(line, jar, line.target(i.config.nightly)), i.config.auto_update, jar.is_none())
             };
-            if !playable || (auto && action == Action::Update) {
+            if empty || (auto && action == Action::Update) {
                 self.change(|i| i.phase = Phase::Downloading);
-                let result = self.install_selected(true);
+                let result = self.install_selected();
                 // no internet is no reason not to play the build that's already there
-                if !playable {
+                if empty {
                     result?;
                 }
                 self.change(|i| {
@@ -629,11 +641,20 @@ impl Launcher {
 
     // every few seconds. finishes an update that was waiting for minecraft to close
     pub fn tick(&self) {
-        let jar = {
-            let i = self.lock();
-            let Some(line) = i.selected().filter(|l| i.waiting.as_deref() == Some(&l.id)) else { return };
-            i.jar(line).map(|j| j.path.clone())
-        };
+        if self.lock().waiting.is_none() {
+            return;
+        }
+        // the mod has an updater too and it's quicker than us, so look again before touching anything
+        self.rescan();
+        let s = self.state();
+        if !s.waiting_for_game {
+            return;
+        }
+        if s.action == Action::None {
+            self.change(|i| i.waiting = None);
+            return;
+        }
+        let jar = s.installed.map(|j| Path::new(&s.mods.path).join(j.file));
         // renaming a file to its own name does nothing, except fail while java has it open. a lot cheaper than
         // hashing 77 MB every five seconds to find out the same thing
         if jar.is_none_or(|p| fs::rename(&p, &p).is_ok()) {

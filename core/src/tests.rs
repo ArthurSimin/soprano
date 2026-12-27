@@ -268,6 +268,39 @@ fn offline_still_plays() {
 }
 
 #[test]
+fn waiting_never_gets_stuck() {
+    let s = Setup::new();
+    s.mod_file("soprano.jar", soprano("1.3.0-nightly.15", "~26.4"));
+    let l = s.launcher();
+    l.set_setting("autoUpdate", false).unwrap();
+    l.check(true).unwrap();
+    // the game closed but the internet is gone. the old build has to be playable again
+    l.lock().waiting = Some("26.4".into());
+    s.world.0.offline.store(true, Ordering::SeqCst);
+    l.tick();
+    let st = l.state();
+    assert_eq!((st.waiting_for_game, st.error.unwrap().code), (false, Code::Network));
+    l.lock().waiting = Some("26.4".into());
+    // the in game updater got there first
+    fs::remove_file(s.mc("mods/soprano.jar")).unwrap();
+    s.mod_file("new.jar", soprano("1.3.0-nightly.17", "~26.4"));
+    l.tick();
+    assert!(!l.state().waiting_for_game);
+    assert_eq!(names(s.mc("mods")), ["new.jar"]);
+}
+
+#[test]
+fn play_never_replaces_a_jar_it_cant_start() {
+    let s = Setup::new();
+    s.mod_file("dev.jar", soprano("1.3.0-cadence.2", "~26.4.1"));
+    let l = s.launcher();
+    l.check(true).unwrap();
+    assert!(l.state().installed.unwrap().wrong_minecraft);
+    assert!(l.play().is_err());
+    assert_eq!(names(s.mc("mods")), ["dev.jar"]);
+}
+
+#[test]
 fn says_so_when_something_is_in_the_way() {
     let s = Setup::new();
     let l = s.launcher();

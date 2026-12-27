@@ -57,7 +57,8 @@ type Line = {
 }
 
 type Release = { version: string, nightly: boolean, size: number, publishedAt: string /* ISO */, notes: string /* markdown */, url: string }
-type Installed = { version: string, kind: 'release' | 'dev' | 'baritone', file: string }
+type Installed = { version: string, kind: 'release' | 'dev' | 'baritone', file: string,
+                   wrongMinecraft: boolean /* can't run on this line, so no Play, only switch */ }
 ```
 
 ## Commands

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::process::Command;
 
 use soprano_launcher_core::{Code, Error, Host, Result};
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
@@ -43,18 +44,19 @@ impl Host for Windows {
     }
 
     fn open_minecraft(&self) -> Result<()> {
-        let go = |what: std::ffi::OsString| {
-            open::that_detached(what).map_err(|e| Error::new(Code::NoMinecraft, e.to_string()))
+        let go = |cmd: &mut Command| match cmd.spawn() {
+            Ok(_) => Ok(()),
+            Err(e) => Err(Error::new(Code::NoMinecraft, e.to_string())),
         };
         // the store version can't be started by path, windows wants to do that itself
         if env("LOCALAPPDATA").join("Packages").join(STORE_PACKAGE).is_dir() {
-            return go(format!("shell:AppsFolder\\{STORE_PACKAGE}!Minecraft").into());
+            return go(Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{STORE_PACKAGE}!Minecraft")));
         }
         let exe = ["ProgramFiles(x86)", "ProgramFiles"]
             .iter()
             .map(|p| env(p).join("Minecraft Launcher").join("MinecraftLauncher.exe"))
             .find(|p| p.is_file())
             .ok_or_else(|| Error::new(Code::NoMinecraft, "no minecraft launcher on this pc"))?;
-        go(exe.into())
+        go(&mut Command::new(exe))
     }
 }

@@ -14,7 +14,7 @@ Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for 
 
 Soprano Launcher checks for updates when you open it and every 30 minutes while it's open. Checks stop when you close it. Click **Check for updates** to check at any time.
 
-In **Settings**, turn on **Auto-update** to install updates after each check and before you play. With it off, click **Update** to install a new build or **Play** to keep using your current one. If Minecraft is using the file, close the game to finish the update.
+**Auto-update** is on by default and installs updates after each check and before you play. With it off, click **Update** to install a new build or **Play** to keep using your current one. If Minecraft is using the file, close the game to finish the update.
 
 Turn on **Nightly builds** to try changes before the next stable release. Nightly builds may have bugs.
 
@@ -22,7 +22,7 @@ Turn on **Nightly builds** to try changes before the next stable release. Nightl
 
 Soprano Launcher downloads Soprano from [GitHub Releases](https://github.com/AverWasTaken/soprano/releases). Before installing a file, it checks that the file's SHA-256 checksum matches the one GitHub lists.
 
-- By default, the first Minecraft version you set up uses `.minecraft\mods`. Other versions use `.minecraft\soprano\<version>\mods`. Worlds and settings stay in `.minecraft`.
+- The first Minecraft version you set up uses `.minecraft\mods` unless that folder already contains mods for a different Minecraft version. In that case, Soprano uses `.minecraft\soprano\<version>\mods` instead. Other versions use `.minecraft\soprano\<version>\mods`. Worlds and settings stay in `.minecraft`.
 - Select a version and click **Open mods folder** to see its mods. If you choose a different game folder in **Settings**, that version's profile uses everything in it, including mods, worlds and settings. Click **Reset folder** to go back to the default.
 - Soprano and Baritone can't run together. Installing Soprano replaces Baritone if it's in that mods folder.
 - The launcher keeps the last two jars it replaced for each version in `%LOCALAPPDATA%\xyz.jusjcb.soprano-launcher\backups`.
