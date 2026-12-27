@@ -18,15 +18,15 @@ let pending = false;
 let lastList, lastWarnings, lastNotes, lastMods;
 
 const messages = {
-  network: "Couldn't reach GitHub or Fabric. Check your connection and try again.",
+  network: "Couldn't connect. Check your internet connection and try again.",
   rate_limit: "GitHub has paused update checks. Try again in an hour.",
-  bad_download: "The download didn't pass the file check. Nothing changed. Download it again.",
-  game_open: "Minecraft is using this mod. Close the game and try again.",
-  launcher_open: "Close the Minecraft Launcher, then press Play again so Soprano can add its profile.",
-  no_minecraft: "Install the official Minecraft Launcher and open it once. Then close it and check for updates here.",
-  no_build: "There's no Soprano build for this version. Choose another Minecraft version or change Nightly builds in Settings.",
-  file: "Couldn't save the file. Check your free space and folder permissions, or change the folder in Settings.",
-  unknown: "Something went wrong. Try again. If it happens again, share the error details on Discord."
+  bad_download: "The download failed a safety check. Nothing changed. Try again.",
+  game_open: "Close Minecraft so Soprano can replace the file. Then try again.",
+  launcher_open: "Close the Minecraft Launcher, then click Play here again.",
+  no_minecraft: "To play, you need the official Minecraft Launcher. Install it if you haven't already.",
+  no_build: "There's no download for this choice. Try changing Nightly builds in Settings.",
+  file: "Couldn't save the file. Free up space or pick a folder you can save to in Settings.",
+  unknown: "Something went wrong. Try again. If it keeps happening, share the error details on Discord."
 };
 
 function node(tag, text) {
@@ -96,8 +96,46 @@ function mb(bytes) {
   return `${(bytes / 1e6).toFixed(1)} MB`;
 }
 
-function lineLabel(line) {
-  return line.minecraft + (line.anyVersion ? " Any Version" : "") + (line.retired ? " (retired)" : "");
+function renderChoices(lines, selected, locked) {
+  const build = byId("build");
+  build.hidden = !lines.length;
+  build.disabled = locked;
+  for (const role of ["main", "any"]) {
+    const line = lines.find(item => item.role === role);
+    const input = byId(role + "-choice");
+    input.parentElement.hidden = !line;
+    input.checked = Boolean(line && line.id === selected);
+    if (!line) continue;
+    input.value = line.id;
+    put(byId(role + "-caption"), role === "main"
+      ? `Singleplayer and servers on Minecraft ${line.minecraft}`
+      : `Any Version · Minecraft ${line.minecraft} on your PC`);
+  }
+
+  // Keep the supported versions ahead of retired ones, preserving Rust's order in each group.
+  const older = lines.filter(line => line.role === "older");
+  const retired = lines.filter(line => line.role === "retired");
+  const key = JSON.stringify([...older, ...retired].map(({ id, role, minecraft, anyVersion }) => [id, role, minecraft, anyVersion]));
+  if (lastList !== key) {
+    lastList = key;
+    const placeholder = new Option("Older versions", "");
+    placeholder.disabled = placeholder.hidden = true;
+    versions.replaceChildren(placeholder);
+    for (const group of [older, retired]) {
+      if (!group.length) continue;
+      const menu = node("optgroup");
+      menu.label = group === older ? "Older versions" : "Retired versions";
+      for (const line of group) {
+        const name = line.anyVersion ? `${line.minecraft} Any Version` : `Minecraft ${line.minecraft}`;
+        menu.append(new Option(name + (line.role === "retired" ? " (retired)" : ""), line.id));
+      }
+      versions.append(menu);
+    }
+    versions.parentElement.hidden = !older.length && !retired.length;
+  }
+  const selectedOlder = [...older, ...retired].some(line => line.id === selected);
+  versions.value = selectedOlder ? selected : "";
+  versions.parentElement.classList.toggle("selected", selectedOlder);
 }
 
 function installedLabel(installed) {
@@ -113,14 +151,13 @@ const update = { ...install, title: "Update" };
 
 function actionFor(state, line) {
   const { phase, target, installed, settings, waitingForGame, action, offline, progress } = state;
-  const profile = `Soprano ${line?.minecraft}${line?.anyVersion ? " Any Version" : ""}`;
-  const playing = `Play opens the Minecraft Launcher. Choose ${profile} and press Play.`;
+  const playing = `Play opens the Minecraft Launcher. Choose ${line?.profileName} and click Play there.`;
   const playable = installed && installed.kind !== "baritone" && !installed.wrongMinecraft;
   if (phase !== "idle") {
     const busy = {
-      checking: ["Checking for updates", "Looking for new releases on GitHub.", "Checking…"],
-      installing: ["Installing Soprano", "Keep this window open until the install finishes.", "Installing…"],
-      launching: ["Opening launcher", playing, "Opening…"],
+      checking: ["Checking for updates", "Looking for the latest version of Soprano.", "Checking…"],
+      installing: ["Installing Soprano", "Keep this window open while Soprano installs.", "Installing…"],
+      launching: ["Opening launcher", `In the Minecraft Launcher, choose ${line?.profileName} and click Play again.`, "Opening…"],
       downloading: ["Downloading", "Starting the download…", "Downloading…"]
     }[phase];
     if (phase === "downloading" && progress) {
@@ -131,36 +168,41 @@ function actionFor(state, line) {
     return [busy[0], busy[1], { title: busy[2], icon: "refresh" }];
   }
   if (waitingForGame) {
-    return ["Waiting for Minecraft", "Close the game to finish installing. Leave Soprano Launcher open.", { title: "Waiting for game", icon: "info" }];
+    return ["Close Minecraft", "Leave this window open. Installation will finish when you close the game.", { title: "Waiting for game", icon: "info" }];
   }
-  if (!line && state.lines.length) return ["Choose a version", "Select your Minecraft version below.", { title: "Install", icon: "download" }];
-  if (!line) return ["You're offline", "Connect to the internet to load Minecraft versions.", retry];
+  if (!line && state.lines.length) return ["How do you play?", "Choose an option below.", { title: "Install", icon: "download" }];
+  if (!line) return ["You're offline", "Connect to the internet to set up Soprano.", retry];
   if (!state.minecraftFound && playable && (offline || action === "none" || !target)) {
-    return ["Minecraft not found", "Open the official Minecraft Launcher once, then close it and check again.", { ...retry, title: "Check again" }];
+    return ["Minecraft not found", "Open the official Minecraft Launcher once. Close it, then click Check again.", { ...retry, title: "Check again" }];
   }
   if (offline) {
     if (playable) return ["You're offline", playing, play];
     return ["You're offline", "Reconnect to download Soprano.", retry];
   }
   if (!target) {
-    if (playable) return ["Installed build", playing, play];
-    return ["No build available", "Pick a different Minecraft version below.", { title: "Unavailable", icon: "info" }];
+    if (playable) return ["Ready to play", playing, play];
+    return ["Not available", "Choose another option below.", { title: "Unavailable", icon: "info" }];
   }
-  if (action === "switch" && installed.kind !== "baritone") {
-    const change = { ...install, title: "Switch build" };
-    if (!state.minecraftFound || !playable) return ["Switch builds", "Switching replaces the installed file and keeps a backup.", change];
+  if ((action === "switch" || installed?.wrongMinecraft) && installed.kind !== "baritone") {
+    const change = { ...install, title: target.nightly ? "Use nightly build" : "Use stable release" };
+    if (installed.wrongMinecraft) return ["Wrong version", `Replace your copy of Soprano with one that works on Minecraft ${line.minecraft}.`, { ...install, title: "Replace Soprano" }];
+    if (!state.minecraftFound || !playable) return ["Switch builds", "Switching replaces your copy of Soprano and keeps a backup.", change];
     return [installed.kind === "dev" ? "Dev build installed" : "Different build installed", playing, play, change];
   }
   if (installed?.kind === "baritone") {
-    return ["Baritone installed", "Installing Soprano backs up and replaces Baritone. They can't run together.", install];
+    return ["Baritone installed", "Soprano and Baritone can't run together. Install backs up and replaces Baritone.", install];
   }
   if (action === "update") {
-    if (!state.minecraftFound) return ["Update available", "Update Soprano now and set up Minecraft before playing.", update];
+    if (!state.minecraftFound) return ["Update available", "You can update Soprano before you set up Minecraft.", update];
     if (settings.autoUpdate) return ["Update available", playing, { ...play, title: "Update and play" }];
     return ["Update available", playing, update, playable ? play : null];
   }
-  if (action === "install") return ["Install Soprano", "Choose a Minecraft version to install Soprano in its mods folder.", install];
-  return ["Up to date", playing, play];
+  if (action === "install") {
+    if (line.role === "main") return ["How do you play?", "Not sure? Click Install. You can switch later.", install];
+    if (line.role === "any") return ["How do you play?", "Your game and the server can run different versions.", install];
+    return ["Install Soprano", `Click Install to use Soprano with Minecraft ${line.minecraft}.`, install];
+  }
+  return ["Ready to play", playing, play];
 }
 
 function showAction(button, action, locked) {
@@ -175,7 +217,11 @@ function showAction(button, action, locked) {
 function renderStatus(state, line, locked) {
   const [status, hint, main, second] = actionFor(state, line);
   put(byId("status"), status);
-  put(byId("hint"), hint);
+  const description = byId("hint");
+  if (line?.profileName && hint.includes(line.profileName)) {
+    const [before, after] = hint.split(line.profileName);
+    description.replaceChildren(before, node("strong", line.profileName), after);
+  } else put(description, hint);
   showAction(primary, main, locked);
   showAction(alternate, second, locked);
   primary.toggleAttribute("data-busy", state.phase !== "idle");
@@ -195,19 +241,23 @@ function renderStatus(state, line, locked) {
   }
   // Read milestones instead of interrupting the player on every network packet.
   const milestone = progress?.total ? ` ${Math.floor(fraction * 10) * 10}%` : "";
-  put(byId("announcer"), downloading ? status + milestone : `${status}. ${hint}`);
+  const summary = status.endsWith("?") ? status : status + ".";
+  put(byId("announcer"), downloading ? status + milestone : `${summary} ${hint}`);
 }
 
 function renderWarnings(state, line) {
   const { offline, minecraftFound, mods, error, target, checkedAt } = state;
   const warnings = [];
-  if (!minecraftFound && line && error?.code !== "no_minecraft" && primary.dataset.action !== "check") warnings.push(messages.no_minecraft);
+  if (!minecraftFound && line && error?.code !== "no_minecraft" && primary.dataset.action !== "check") {
+    warnings.push("Before you play, open the official Minecraft Launcher once, then close it.");
+  }
   if (offline && line) {
     const saved = checkedAt ? ` from ${date.format(checkedAt)}` : "";
-    warnings.push(`Showing saved releases${saved}. Check for updates when you're back online.`);
+    warnings.push(`Showing saved versions${saved}. Check for updates when you're back online.`);
   }
-  if (line?.retired) warnings.push(`Soprano for Minecraft ${line.minecraft} is retired. It won't get more updates.`);
-  if (line?.anyVersion) warnings.push(`Any Version runs on Minecraft ${line.minecraft} and can join servers on other versions.`);
+  if (line?.role === "retired") warnings.push("This version of Soprano is retired. It won't get more updates.");
+  const serverTip = "In the game, open Multiplayer and pick your server's version. Singleplayer works too.";
+  if (line?.anyVersion) warnings.push(serverTip);
   if (line && !target && !offline && state.installed && state.phase === "idle" && error?.code !== "no_build") {
     warnings.push(messages.no_build);
   }
@@ -223,6 +273,7 @@ function renderWarnings(state, line) {
   warnings.forEach((text, index) => {
     const notice = node("div");
     notice.className = "notice";
+    if (text === serverTip) notice.classList.add("server-tip");
     const warning = incompatible && index === 0;
     const icon = document.querySelector("#error .icon").cloneNode(true);
     if (!warning) icon.querySelector("use").setAttribute("href", "#info");
@@ -292,29 +343,27 @@ function render(state) {
   const { phase, lines, selected, installed, target, waitingForGame, checkedAt } = state;
   const line = lines.find(item => item.id === selected);
   const locked = pending || phase !== "idle" || waitingForGame;
-  const labels = lines.map(item => [lineLabel(item), item.id]);
-  const key = JSON.stringify(labels);
-  if (lastList !== key) {
-    lastList = key;
-    versions.replaceChildren(...labels.map(([text, id]) => new Option(text, id)));
-  }
-  if (versions.value !== selected) versions.value = selected || "";
-  versions.disabled = locked || !lines.length;
-  byId("build").hidden = !lines.length;
+  renderChoices(lines, selected, locked);
   document.body.toggleAttribute("data-empty", !lines.length);
-  put(byId("installed"), installedLabel(installed));
-  byId("installed").title = installed?.file || "";
-  put(byId("available"), target?.version || "None");
   renderStatus(state, line, locked);
   renderSettings(state, line, locked);
   renderWarnings(state, line);
   showError(localError || state.error);
 
   const published = Date.parse(target?.publishedAt);
-  const stamp = Number.isFinite(published) ? ` · ${date.format(published)}` : "";
-  const size = target?.size ? ` · ${mb(target.size)}` : "";
-  put(byId("meta"), target ? `Soprano ${target.version}${stamp}${size}` : "");
-  byId("meta").hidden = !target;
+  const compare = installed && (state.action === "update" || state.action === "switch" || installed.wrongMinecraft || !target);
+  byId("build-info").hidden = !compare;
+  byId("installed-row").hidden = !compare;
+  byId("available-row").hidden = !compare || !target;
+  put(byId("installed"), installedLabel(installed));
+  byId("installed").title = installed?.file || "";
+  put(byId("available"), target?.version || "");
+  const meta = [];
+  if (target && !compare) meta.push(installed ? `Installed ${installedLabel(installed)}` : `Soprano ${target.version}`);
+  if (Number.isFinite(published)) meta.push(date.format(published));
+  if (target?.size) meta.push(mb(target.size));
+  put(byId("meta"), meta.join(" · "));
+  byId("meta").hidden = !meta.length;
   document.querySelector('[data-link="release"]').hidden = !target?.url;
   const empty = phase === "checking" ? "Looking for release notes…" : "No release notes for this version.";
   renderNotes(target?.notes?.trim() || empty);
@@ -371,9 +420,9 @@ function runAction(button) {
     return;
   }
   const { installed, target, action } = current;
-  if (button.dataset.action === "install" && installed && action === "switch") {
-    const old = installed.kind === "baritone" ? "Baritone" : `your ${installed.kind === "dev" ? "dev build" : "installed build"}`;
-    put(byId("replace-heading"), installed.kind === "baritone" ? "Replace Baritone?" : "Switch builds?");
+  if (button.dataset.action === "install" && installed && (action === "switch" || installed.wrongMinecraft)) {
+    const old = installed.kind === "baritone" ? "Baritone" : "your copy of Soprano";
+    put(byId("replace-heading"), installed.kind === "baritone" ? "Replace Baritone?" : "Replace Soprano?");
     put(byId("replace-copy"), `Soprano Launcher will back up ${old} and replace it with Soprano ${target.version}.`);
     confirmation.showModal();
     return;
@@ -395,7 +444,9 @@ for (const button of all(".setting")) {
   button.addEventListener("click", () => invoke("set_setting", { key, value: !current.settings[key] }));
 }
 for (const button of [primary, alternate]) button.addEventListener("click", () => runAction(button));
-versions.addEventListener("change", () => invoke("select_line", { id: versions.value }));
+byId("build").addEventListener("change", event => {
+  if (event.target.value) invoke("select_line", { id: event.target.value });
+});
 byId("replace").addEventListener("click", () => {
   confirmation.close();
   invoke("install");

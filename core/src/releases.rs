@@ -81,8 +81,34 @@ impl Line {
         if nightly { newest(false) } else { newest(true).or_else(|| newest(false)) }
     }
 
-    pub fn label(&self) -> String {
-        if self.any_version { format!("{} Any Version", self.minecraft) } else { self.minecraft.clone() }
+    // what the profile is called in the minecraft launcher. there's one living any version build, so it doesn't need
+    // a number that only makes people wonder if their server has to match it
+    pub fn profile_name(&self) -> String {
+        match (self.any_version, self.retired) {
+            (true, false) => "Soprano Any Version".to_owned(),
+            (true, true) => format!("Soprano {} Any Version", self.minecraft),
+            _ => format!("Soprano {}", self.minecraft),
+        }
+    }
+}
+
+// most people only need to answer "normal, or a server on another version". everything else is behind a button
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Main,
+    Any,
+    Older,
+    Retired,
+}
+
+pub fn role(lines: &[Line], line: &Line) -> Role {
+    let newest = |any: bool| lines.iter().find(|l| !l.retired && l.any_version == any).map(|l| &l.id);
+    match line {
+        l if l.retired => Role::Retired,
+        l if newest(false) == Some(&l.id) => Role::Main,
+        l if newest(true) == Some(&l.id) => Role::Any,
+        _ => Role::Older,
     }
 }
 
@@ -204,6 +230,10 @@ pub mod tests {
         let lines = parse(&json.to_string()).unwrap();
         let seen: Vec<(&str, bool)> = lines.iter().map(|l| (l.id.as_str(), l.retired)).collect();
         assert_eq!(seen, [("26.4.1-any", false), ("26.4", false), ("26.4-any", true)]);
+        let roles: Vec<Role> = lines.iter().map(|l| role(&lines, l)).collect();
+        assert_eq!(roles, [Role::Any, Role::Main, Role::Retired]);
+        let names: Vec<String> = lines.iter().map(Line::profile_name).collect();
+        assert_eq!(names, ["Soprano Any Version", "Soprano 26.4", "Soprano 26.4 Any Version"]);
     }
 
     #[test]

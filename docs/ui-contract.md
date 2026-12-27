@@ -51,7 +51,11 @@ type Line = {
   id: string                       // "26.4", "26.4-any"
   minecraft: string                // "26.4"
   anyVersion: boolean              // the build that can join servers on other Minecraft versions
-  retired: boolean                 // gets no more updates
+  role: 'main'                     // the normal build for the newest Minecraft. what most people want. at most one
+      | 'any'                      // the build that joins servers on other Minecraft versions. at most one
+      | 'older'                    // still supported builds for older Minecraft versions
+      | 'retired'                  // gets no more updates
+  profileName: string              // exact profile name in the Minecraft Launcher: "Soprano 26.4", "Soprano Any Version"
   target: Release | null           // what this line would install with the current settings
   installedVersion: string | null
 }
@@ -101,7 +105,7 @@ The UI owns the wording. `detail` is a technical line for bug reports, show it s
 ## What `play` does, for the wording
 
 Soprano Launcher doesn't sign in to Minecraft and doesn't start the game itself. It adds a profile named
-"Soprano 26.4" to the official Minecraft Launcher and opens that. The player presses Play there.
+`profileName` to the official Minecraft Launcher and opens that. The player presses Play there.
 
 ## Folders, for the wording
 

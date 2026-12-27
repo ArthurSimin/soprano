@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub use error::{Code, Error, Result};
 pub use net::{Net, Web, allowed};
 use mods::{Jar, Scanner};
-use releases::{Build, Line};
+use releases::{Build, Line, Role};
 use version::ModVersion;
 
 const STALE_MS: u64 = 10 * 60 * 1000;
@@ -79,7 +79,8 @@ pub struct LineState {
     pub id: String,
     pub minecraft: String,
     pub any_version: bool,
-    pub retired: bool,
+    pub role: Role,
+    pub profile_name: String,
     pub target: Option<Release>,
     pub installed_version: Option<String>,
 }
@@ -338,7 +339,8 @@ impl Launcher {
                 id: l.id.clone(),
                 minecraft: l.minecraft.clone(),
                 any_version: l.any_version,
-                retired: l.retired,
+                role: releases::role(&i.lines, l),
+                profile_name: l.profile_name(),
                 target: i.release(l),
                 installed_version: i.jar(l).filter(|j| j.is_soprano()).map(|j| shown(&j.version)),
             })
@@ -552,7 +554,7 @@ impl Launcher {
             };
             let profile = minecraft::Profile {
                 key: format!("soprano-{}", line.id),
-                name: format!("Soprano {}", line.label()),
+                name: line.profile_name(),
                 version_id: minecraft::ensure_fabric(&*self.net, &self.minecraft, &line.minecraft)?,
                 game_dir: folder.game_dir.as_deref(),
                 mods_folder: folder.arg,

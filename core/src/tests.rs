@@ -192,7 +192,7 @@ fn other_lines_get_their_own_folder() {
     assert_eq!(names(s.mc("mods")), ["soprano.jar"]);
     assert_eq!(names(s.mc("soprano/26.4-any/mods")), ["soprano-api-fabric-1.3.0-nightly.17-anyversion.jar"]);
     let p = s.profile("soprano-26.4-any");
-    assert_eq!(p["name"], "Soprano 26.4 Any Version");
+    assert_eq!(p["name"], "Soprano Any Version");
     assert!(p["javaArgs"].as_str().unwrap().ends_with("-Dfabric.modsFolder=soprano/26.4-any/mods"));
     // remembered by the next start
     assert_eq!(s.launcher().state().selected.as_deref(), Some("26.4-any"));

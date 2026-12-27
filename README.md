@@ -6,9 +6,12 @@ Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for 
 
 1. Open the official Minecraft Launcher and sign in there. Soprano Launcher never asks for your Minecraft login.
 2. Close the Minecraft Launcher and open `SopranoLauncher.exe`. Windows SmartScreen may show a warning because the app isn't signed.
-3. Choose your Minecraft version and click **Install**. Choose **Any Version** if you want to join servers running other Minecraft versions.
+3. Pick how you want to play, then click **Install**.
+   - Leave **Play solo or with friends** selected for singleplayer or a server that uses the Minecraft version shown there.
+   - If your server runs a different version, choose **Join a server on another version**. This installs **Any Version**. In the game, open **Multiplayer** and pick the version your server uses. You can play singleplayer with Any Version too.
+   - If you need a specific older Minecraft version, open **Older versions**. Retired versions no longer get updates. Select either of the two main choices to switch back.
 4. Click **Play**. Soprano Launcher installs Fabric Loader for your version, adds a profile to the official Minecraft Launcher and opens it.
-5. In the Minecraft Launcher, choose the profile for your version, such as **Soprano 26.4**, and click **Play**.
+5. In the Minecraft Launcher, choose the profile shown in Soprano Launcher, such as **Soprano 26.4** or **Soprano Any Version**, and click **Play** again.
 
 ## Updates
 

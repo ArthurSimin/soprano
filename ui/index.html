@@ -100,18 +100,22 @@
           <h1 id="status">Checking for updates</h1>
           <p id="hint"></p>
         </div>
-        <div id="build">
-          <label for="versions">Minecraft version</label>
-          <div class="picker">
+        <fieldset id="build" disabled hidden>
+          <legend class="sr-only">How do you want to play?</legend>
+          <label class="choice" hidden>
+            <input type="radio" name="edition" id="main-choice">
+            <span>Play solo or with friends<small id="main-caption"></small></span>
+          </label>
+          <label class="choice" hidden>
+            <input type="radio" name="edition" id="any-choice">
+            <span>Join a server on another version<small id="any-caption"></small></span>
+          </label>
+          <div class="picker" hidden>
             <svg class="icon" aria-hidden="true"><use href="#cube"/></svg>
-            <select id="versions" disabled></select>
+            <select id="versions" aria-label="Older versions"></select>
             <svg class="icon" aria-hidden="true"><use href="#down"/></svg>
           </div>
-          <dl>
-            <div><dt>Installed</dt><dd id="installed"></dd></div>
-            <div><dt>Available</dt><dd id="available"></dd></div>
-          </dl>
-        </div>
+        </fieldset>
         <div class="actions">
           <button id="primary" class="accent" aria-describedby="hint" disabled>
             <svg class="icon" aria-hidden="true"><use href="#refresh"/></svg>
@@ -145,7 +149,11 @@
             <button class="text-btn" data-link="release" hidden>
               GitHub <svg class="icon" aria-hidden="true"><use href="#external"/></svg>
             </button>
-            <p id="meta"></p>
+            <dl id="build-info">
+              <div id="installed-row" hidden><dt>Installed</dt><dd id="installed"></dd></div>
+              <div id="available-row" hidden><dt>Available</dt><dd id="available"></dd></div>
+            </dl>
+            <p id="meta" hidden></p>
           </div>
           <article id="notes" aria-label="Release notes" tabindex="0"></article>
         </section>
@@ -204,7 +212,7 @@
   </dialog>
 
   <dialog id="confirm" aria-labelledby="replace-heading" aria-describedby="replace-copy">
-    <div class="dialog-title"><h2 id="replace-heading">Switch builds?</h2></div>
+    <div class="dialog-title"><h2 id="replace-heading">Replace Soprano?</h2></div>
     <div class="dialog-body">
       <p id="replace-copy"></p>
       <div class="actions">

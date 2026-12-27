@@ -133,22 +133,63 @@ main {
   padding: 12px 24px 24px 32px;
 }
 .launcher, .reader, .release { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.launcher { gap: 16px; }
+.launcher { gap: 12px; }
 #terrain { flex: 1; display: grid; align-items: center; min-height: 0; }
 #terrain svg { display: block; width: 100%; height: 100%; min-height: 0; max-height: 140px; }
 #travel { transition: stroke-dashoffset 160ms linear; }
-.summary { min-height: 76px; }
+.summary { min-height: 77px; }
 #hint { color: var(--muted); font-size: 13px; margin-top: 5px; line-height: 1.45; text-wrap: balance; }
-#build label { font-weight: 530; font-size: 13px; }
-.picker { position: relative; margin-top: 6px; }
-.picker .icon { position: absolute; color: var(--text); top: 50%; transform: translateY(-50%); }
+#hint strong { display: inline-block; font-weight: 580; }
+#build { margin: 0; padding: 0; min-width: 0; border: none; }
+.choice, .picker {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--pane);
+  padding: 9px 13px;
+  cursor: pointer;
+  font-weight: 560;
+  line-height: 1.4;
+}
+.choice:not([hidden]) + .choice { margin-top: 8px; }
+.choice small { display: block; font-size: 12px; color: var(--muted); font-weight: 440; margin-top: 2px; }
+.choice input {
+  appearance: none;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  cursor: inherit;
+}
+.choice input:checked {
+  border: 5px solid var(--accent);
+  background: white;
+  box-shadow: 0 0 0 1px var(--link);
+}
+.choice:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+.choice input:focus-visible { outline: none; }
+#build:disabled .choice { cursor: default; }
+#build:enabled :is(.choice, .picker):hover { border-color: var(--field); background-color: var(--raised); }
+#build .choice:has(:checked), #build .picker.selected {
+  background: color-mix(in srgb, var(--accent) 15%, var(--canvas));
+  border-color: var(--link);
+  color: var(--ink);
+}
+.choice:has(:checked) small { color: var(--text); }
+.picker { position: relative; color: var(--muted); border-color: transparent; margin-top: 6px; }
+.picker .icon { position: absolute; top: 50%; transform: translateY(-50%); }
 .picker .icon:first-child { left: 14px; }
 .picker .icon:last-child { right: 12px; }
-select { appearance: none; width: 100%; padding: 0 38px 0 42px; border-color: var(--field); }
-select:enabled:hover { border-color: var(--muted); }
-dl { color: var(--muted); font-size: 13px; display: grid; gap: 7px; margin: 16px 0 4px; }
-dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-dd { color: var(--text); text-align: right; font-weight: 510; user-select: text; }
+select { appearance: none; width: 100%; padding: 0 36px 0 42px; border: none; background: none; color: inherit; font-size: 13px; }
+option, optgroup { color: var(--ink); background-color: var(--pane); }
+.picker.selected select { font-weight: 600; }
 .launcher .actions { flex-wrap: nowrap; }
 .launcher .actions button { font-size: 15px; min-height: 46px; }
 #primary { flex-grow: 3; }
@@ -184,6 +225,7 @@ dd { color: var(--text); text-align: right; font-weight: 510; user-select: text;
 .notice .text-btn { min-height: 44px; margin: 0 0 -10px; }
 .notice .icon-btn { margin: -12px -14px 0 -6px; color: inherit; }
 .notice p { color: var(--text); }
+.server-tip { color: var(--link); }
 #error { color: var(--alert); }
 #warnings:empty { display: none; }
 #error:not([hidden]) + #warnings, .notice + .notice { margin-top: 8px; }
@@ -195,7 +237,10 @@ dd { color: var(--text); text-align: right; font-weight: 510; user-select: text;
   padding: 14px 22px 17px;
   border-bottom: 1px solid var(--line);
 }
-#meta { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: -1px; user-select: text; }
+#meta, #build-info { grid-column: 1 / -1; color: var(--muted); font-size: 13px; user-select: text; }
+#build-info > div { display: grid; grid-template-columns: 82px 1fr; }
+#build-info dd { color: var(--text); font-weight: 510; }
+#build-info:not([hidden]) + #meta { margin-top: 4px; }
 #notes {
   padding: 20px 22px;
   overflow-y: auto;
@@ -307,6 +352,7 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
   *, *::after { transition: none !important; animation: none !important; }
 }
 @media (forced-colors: active) {
+  .choice input { appearance: auto; }
   .setting::after { content: "Off"; background: none; }
   .setting[aria-checked="true"]::after { content: "On"; background: none; }
   button { border: 1px solid ButtonText; }
