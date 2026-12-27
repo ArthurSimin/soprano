@@ -76,7 +76,8 @@ public class ContainerSubTracker extends Tracker {
                 block instanceof ShulkerBoxBlock ||
                 block instanceof DispenserBlock ||
                 block instanceof BarrelBlock) {
-            _lastBlockPosInteraction = pos;
+            // The crosshair can hand us a MutableBlockPos. A cache key must survive the next turn of the camera.
+            _lastBlockPosInteraction = pos.immutable();
             _lastBlockInteraction = block;
         }
     }
@@ -97,16 +98,16 @@ public class ContainerSubTracker extends Tracker {
         _hasSentError = false;
     }
 
-    public void onServerTick() {
+    public void onServerTick(boolean taskRunnerActive) {
         if (!_containerOpen || Minecraft.getInstance().player == null)
             return;
         // If we haven't registered interacting with a block, try the currently "looking at" block
         if (_lastBlockPosInteraction == null && _lastBlockInteraction == null) {
             if (Minecraft.getInstance().hitResult instanceof BlockHitResult bhit) {
-                Debug.logInternal("Screen open but no block interaction detected, using the block we're currently looking at.");
                 onBlockInteract(bhit.getBlockPos(), _mod.getWorld().getBlockState(bhit.getBlockPos()).getBlock());
             }
         }
+        if (!taskRunnerActive && !(_lastBlockInteraction instanceof ChestBlock)) return;
         if (_lastBlockPosInteraction != null && _lastBlockInteraction != null) {
             BlockPos containerPos = _lastBlockPosInteraction;
             AbstractContainerMenu handler = Minecraft.getInstance().player.containerMenu;

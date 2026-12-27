@@ -34,6 +34,7 @@ final class SchematicChestTask extends Task {
     private InteractWithBlockTask open;
     private double closest;
     private int stalled;
+    private int openWait;
     private int waiting;
     private boolean done;
 
@@ -94,7 +95,7 @@ final class SchematicChestTask extends Task {
             pos = next.getBlockPos();
             open = new InteractWithBlockTask(pos);
             closest = Double.MAX_VALUE;
-            stalled = waiting = 0;
+            stalled = openWait = waiting = 0;
         }
         double distance = pos.distToCenterSqr(player);
         if (distance + 1 < closest) {
@@ -104,7 +105,15 @@ final class SchematicChestTask extends Task {
         if (++stalled > STALL_TICKS || mod.getItemStorage().getContainerAtPosition(pos).isEmpty()) {
             return leave(mod);
         }
-        if (!atChest(mod)) return open;
+        if (!atChest(mod)) {
+            // A second click in flight opens another window on the server. Our transfers would then go to a
+            // closed menu, and the late window could be mistaken for the next chest as we turn towards it.
+            if (open.getClickStatus() == InteractWithBlockTask.ClickResponse.CLICK_ATTEMPTED && ++openWait < OPEN_WAIT) {
+                return null;
+            }
+            openWait = 0;
+            return open;
+        }
         ChestMenu menu = (ChestMenu) mod.getPlayer().containerMenu;
         if (!menu.getCarried().isEmpty()) return null;
         Move move = nextMove(menu, targets, have);
