@@ -53,8 +53,8 @@ async fn install(l: Shared<'_>) -> Result<()> {
 }
 
 #[tauri::command]
-async fn play(l: Shared<'_>) -> Result<()> {
-    off_thread(&l, |l| l.play()).await
+async fn play(l: Shared<'_>, close_launcher: Option<bool>) -> Result<()> {
+    off_thread(&l, move |l| l.play(close_launcher.unwrap_or(false))).await
 }
 
 #[tauri::command]

@@ -10,6 +10,11 @@ const options = byId("options");
 const confirmation = byId("confirm");
 const primary = byId("primary");
 const alternate = byId("alternate");
+const tour = byId("tour");
+const next = byId("next");
+const lessons = ["choose", "install", "launch", "game"];
+let step = Number(tour.dataset.step) || 1;
+let restarting = false;
 const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 let current;
@@ -22,9 +27,9 @@ const messages = {
   rate_limit: "GitHub has paused update checks. Try again in an hour.",
   bad_download: "The download failed a safety check. Nothing changed. Try again.",
   game_open: "Close Minecraft so Soprano can replace the file. Then try again.",
-  launcher_open: "Close the Minecraft Launcher, then click Play here again.",
+  launcher_open: "Soprano needs to close and reopen the Minecraft Launcher to add your profile. This can take up to 10 seconds. Your game stays open.",
   no_minecraft: "To play, you need the official Minecraft Launcher. Install it if you haven't already.",
-  no_build: "There's no download for this choice. Try changing Nightly builds in Settings.",
+  no_build: "There's no download for this choice. Choose another Minecraft version or check for updates.",
   file: "Couldn't save the file. Free up space or pick a folder you can save to in Settings.",
   unknown: "Something went wrong. Try again. If it keeps happening, share the error details on Discord."
 };
@@ -144,6 +149,31 @@ function installedLabel(installed) {
   return name + installed.version;
 }
 
+function renderChannels({ channels, target, settings }, locked) {
+  const group = byId("channels");
+  group.hidden = !target;
+  if (!target) return;
+  group.disabled = locked;
+  for (const key of ["stable", "nightly"]) {
+    const radio = byId(key);
+    radio.checked = target.nightly === (key === "nightly");
+    radio.disabled = !channels[key];
+    radio.parentElement.querySelector("small").hidden = Boolean(channels[key]);
+  }
+  // The selected segment always describes the download. A separate preference
+  // controls what to do when the release that is missing today comes out.
+  const future = byId("when-ready");
+  future.hidden = Boolean(channels.stable && channels.nightly);
+  byId("prefer-other").checked = target.nightly !== settings.nightly;
+  put(future.querySelector("span"), target.nightly
+    ? "Switch to Stable automatically when it comes out"
+    : "Use Nightly when it's available");
+}
+
+function canPlay(installed) {
+  return installed && installed.kind !== "baritone" && !installed.wrongMinecraft;
+}
+
 const play = { title: "Play", icon: "play", name: "play" };
 const retry = { title: "Try again", icon: "refresh", name: "check" };
 const install = { title: "Install", icon: "download", name: "install" };
@@ -152,12 +182,12 @@ const update = { ...install, title: "Update" };
 function actionFor(state, line) {
   const { phase, target, installed, settings, waitingForGame, action, offline, progress } = state;
   const playing = `Play opens the Minecraft Launcher. Choose ${line?.profileName} and click Play there.`;
-  const playable = installed && installed.kind !== "baritone" && !installed.wrongMinecraft;
+  const playable = canPlay(installed);
   if (phase !== "idle") {
     const busy = {
       checking: ["Checking for updates", "Looking for the latest version of Soprano.", "Checking…"],
       installing: ["Installing Soprano", "Keep this window open while Soprano installs.", "Installing…"],
-      launching: ["Opening launcher", `In the Minecraft Launcher, choose ${line?.profileName} and click Play again.`, "Opening…"],
+      launching: [restarting ? "Restarting launcher" : "Opening launcher", `In the Minecraft Launcher, choose ${line?.profileName} and click Play again.`, restarting ? "Restarting…" : "Opening…"],
       downloading: ["Downloading", "Starting the download…", "Downloading…"]
     }[phase];
     if (phase === "downloading" && progress) {
@@ -172,6 +202,9 @@ function actionFor(state, line) {
   }
   if (!line && state.lines.length) return ["How do you play?", "Choose an option below.", { title: "Install", icon: "download" }];
   if (!line) return ["You're offline", "Connect to the internet to set up Soprano.", retry];
+  if ((localError || state.error)?.code === "launcher_open" && playable && state.minecraftFound) {
+    return ["Launcher already open", `When it reopens, choose ${line.profileName} and click Play.`, { title: "Restart Minecraft Launcher", icon: "refresh", name: "restart" }];
+  }
   if (!state.minecraftFound && playable && (offline || action === "none" || !target)) {
     return ["Minecraft not found", "Open the official Minecraft Launcher once. Close it, then click Check again.", { ...retry, title: "Check again" }];
   }
@@ -229,7 +262,8 @@ function renderStatus(state, line, locked) {
   const downloading = state.phase === "downloading";
   const progress = state.progress;
   const fraction = progress?.total ? Math.min(1, progress.done / progress.total) : 0;
-  byId("travel").style.strokeDashoffset = downloading ? 100 * (1 - fraction) : 0;
+  const route = downloading ? fraction : state.settings.tutorial ? step / lessons.length : 1;
+  byId("travel").style.strokeDashoffset = 100 * (1 - route);
   if (downloading) {
     terrain.setAttribute("role", "progressbar");
     terrain.setAttribute("aria-label", "Downloading Soprano");
@@ -242,26 +276,31 @@ function renderStatus(state, line, locked) {
   // Read milestones instead of interrupting the player on every network packet.
   const milestone = progress?.total ? ` ${Math.floor(fraction * 10) * 10}%` : "";
   const summary = status.endsWith("?") ? status : status + ".";
-  put(byId("announcer"), downloading ? status + milestone : `${summary} ${hint}`);
+  let describe = `${summary} ${hint}`;
+  if (state.settings.tutorial && state.phase === "idle" && !state.waitingForGame) {
+    describe = step === 2 && state.minecraftFound && canPlay(state.installed) ? "Soprano is installed. Click Next to continue." : "";
+  }
+  put(byId("announcer"), downloading ? status + milestone : describe);
 }
 
 function renderWarnings(state, line) {
   const { offline, minecraftFound, mods, error, target, checkedAt } = state;
   const warnings = [];
-  if (!minecraftFound && line && error?.code !== "no_minecraft" && primary.dataset.action !== "check") {
+  const guiding = state.settings.tutorial;
+  if (!guiding && !minecraftFound && line && error?.code !== "no_minecraft" && primary.dataset.action !== "check") {
     warnings.push("Before you play, open the official Minecraft Launcher once, then close it.");
   }
-  if (offline && line) {
+  if (!guiding && offline && line) {
     const saved = checkedAt ? ` from ${date.format(checkedAt)}` : "";
     warnings.push(`Showing saved versions${saved}. Check for updates when you're back online.`);
   }
-  if (line?.role === "retired") warnings.push("This version of Soprano is retired. It won't get more updates.");
+  if (line?.role === "retired" && (!guiding || step === 1)) warnings.push("This version of Soprano is retired. It won't get more updates.");
   const serverTip = "In the game, open Multiplayer and pick your server's version. Singleplayer works too.";
-  if (line?.anyVersion) warnings.push(serverTip);
+  if (!guiding && line?.anyVersion) warnings.push(serverTip);
   if (line && !target && !offline && state.installed && state.phase === "idle" && error?.code !== "no_build") {
     warnings.push(messages.no_build);
   }
-  const incompatible = mods.wrongVersion.length;
+  const incompatible = guiding ? 0 : mods.wrongVersion.length;
   if (incompatible) {
     warnings.unshift(`${incompatible === 1 ? "One mod doesn't" : `${incompatible} mods don't`} support Minecraft ${line?.minecraft}. Remove or update ${incompatible === 1 ? "it" : "them"} before playing.`);
   }
@@ -294,6 +333,8 @@ function showError(error) {
   const problem = Object.hasOwn(messages, error?.code) ? messages[error.code] : messages.unknown;
   byId("alerts").hidden = !error && !byId("warnings").children.length;
   byId("error").hidden = !error;
+  byId("restart").hidden = error?.code !== "launcher_open" || tour.hidden || primary.dataset.action !== "restart";
+  byId("restart").disabled = primary.disabled;
   const dialogError = options.querySelector(".dialog-error");
   dialogError.hidden = !error;
   put(byId("problem"), error ? problem : "");
@@ -309,10 +350,9 @@ function renderSettings(state, line, locked) {
   const { mods, settings, launcherVersion } = state;
   byId("preferences").disabled = false;
   put(byId("launcher-version"), `Soprano Launcher ${launcherVersion}`);
-  for (const key of ["autoUpdate", "nightly"]) {
-    byId(key).disabled = locked;
-    byId(key).setAttribute("aria-checked", String(settings[key]));
-  }
+  byId("autoUpdate").disabled = locked;
+  byId("autoUpdate").setAttribute("aria-checked", String(settings.autoUpdate));
+  byId("replay").disabled = locked;
   const bad = mods.wrongVersion.length;
   byId("manage").hidden = !line;
   byId("manage").disabled = !line;
@@ -338,17 +378,124 @@ function renderSettings(state, line, locked) {
   }
 }
 
+// Move the working controls when the view changes. A state event during an
+// install must never rebuild the current step or steal keyboard focus.
+function showTour(show) {
+  byId("home").hidden = show;
+  tour.hidden = !show;
+  byId("preferences").hidden = show;
+  document.querySelector("header .divider").hidden = show;
+  if (show) {
+    byId("tour-path").append(byId("terrain"));
+    byId("tour-choices").append(byId("build"));
+    byId("tour-channels").append(byId("channels"));
+    byId("tour-alerts").append(byId("alerts"));
+  } else {
+    step = 1;
+    document.querySelector(".summary").before(byId("terrain"));
+    document.querySelector(".summary").after(byId("build"));
+    document.querySelector(".release").before(byId("alerts"), byId("channels"));
+  }
+}
+
+function focusStep() {
+  byId("tour-body").scrollTop = 0;
+  byId("tour-title").focus({ preventScroll: true });
+}
+
+function goToStep(number) {
+  step = number;
+  render(current);
+  focusStep();
+}
+
+function renderTour(state, line, locked) {
+  const { phase, installed, target, waitingForGame, offline, minecraftFound } = state;
+  const busy = phase !== "idle" || waitingForGame;
+  const playable = canPlay(installed);
+  const [status, hint, main] = actionFor(state, line);
+  const progress = phase === "downloading" ? `${status} · ${hint}` : status;
+  const statusInLesson = step === 2 || (step === 1 && !line);
+  put(byId("tour-state"), statusInLesson ? "" : busy ? progress : offline ? "You're offline" : "");
+  put(byId("step-count"), `Step ${step} of ${lessons.length}`);
+  for (const [i, item] of [...byId("steps").children].entries()) {
+    if (i + 1 === step) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+    item.classList.toggle("complete", i + 1 < step);
+    put(item.firstElementChild, i + 1 < step ? "✓" : String(i + 1));
+    byId(lessons[i] + "-lesson").hidden = i + 1 !== step;
+  }
+  byId("back").hidden = step === 1;
+  let title = ["How do you play?", "Install Soprano", "Start Minecraft", "Try Soprano"][step - 1];
+  let action = step === lessons.length
+    ? { name: "finish", title: "Finish", icon: "tick" }
+    : { name: "next", title: "Next", icon: "arrow" };
+  if (step === 1) {
+    byId("no-list").hidden = Boolean(line);
+    if (!line) {
+      title = status;
+      put(byId("no-list"), hint);
+      action = main;
+    }
+  } else if (step === 2) {
+    let copy;
+    let showChannels = false;
+    if (busy || !line) {
+      title = status;
+      copy = hint;
+      action = main;
+    } else if (!minecraftFound) {
+      title = "Set up Minecraft first";
+      copy = "Get the official Minecraft Launcher and open it once. Sign in there, then close it and click Check again.";
+      action = { ...retry, title: "Check again" };
+    } else if (playable) {
+      title = "Soprano is installed";
+      copy = `You're ready to use Soprano with Minecraft ${line.minecraft}. Click Next to see how to start the game.`;
+    } else if (offline || !target || installed) {
+      title = status;
+      copy = !offline && !target ? "Click Back and choose another Minecraft version." : hint;
+      action = main;
+    } else {
+      copy = line.anyVersion
+        ? `Click Install to add Any Version to Minecraft ${line.minecraft}. You'll pick the server's version in the game.`
+        : `Click Install to add Soprano to the mods folder for Minecraft ${line.minecraft}.`;
+      action = install;
+      showChannels = true;
+    }
+    byId("tour-channels").hidden = !showChannels;
+    put(byId("install-hint"), copy);
+  } else if (step === 3) {
+    put(byId("profile"), line?.profileName || "your Soprano profile");
+    put(byId("profile-sketch"), line?.profileName || "Soprano");
+  } else byId("server-help").hidden = !line?.anyVersion;
+  put(byId("tour-title"), title);
+  showAction(next, action, !["finish", "next"].includes(action.name) && locked);
+}
+
 function render(state) {
   current = state;
+  const guiding = state.settings.tutorial;
+  const changed = guiding === tour.hidden;
+  if (changed) showTour(guiding);
   const { phase, lines, selected, installed, target, waitingForGame, checkedAt } = state;
   const line = lines.find(item => item.id === selected);
   const locked = pending || phase !== "idle" || waitingForGame;
   renderChoices(lines, selected, locked);
+  renderChannels(state, locked);
   document.body.toggleAttribute("data-empty", !lines.length);
   renderStatus(state, line, locked);
   renderSettings(state, line, locked);
   renderWarnings(state, line);
   showError(localError || state.error);
+  if (guiding) {
+    renderTour(state, line, locked);
+    if (changed) focusStep();
+    return;
+  }
+  if (changed) {
+    byId("home").scrollTop = 0;
+    byId("status").focus({ preventScroll: true });
+  }
 
   const published = Date.parse(target?.publishedAt);
   const compare = installed && (state.action === "update" || state.action === "switch" || installed.wrongMinecraft || !target);
@@ -381,11 +528,15 @@ function report(error) {
 }
 
 async function invoke(name, args) {
-  const writes = ["select_line", "check", "install", "play", "choose_folder", "reset_folder", "set_setting"].includes(name);
+  // The tutorial preference is independent of file operations. Skip must work
+  // even during a background check or a download that's still in progress.
+  const tutorial = name === "set_setting" && args.key === "tutorial";
+  const writes = !tutorial && ["select_line", "check", "install", "play", "choose_folder", "reset_folder", "set_setting"].includes(name);
   if (writes && (pending || current.phase !== "idle" || current.waitingForGame)) return;
   const trigger = document.activeElement;
   if (writes || name === "dismiss_error") localError = null;
   if (writes) {
+    restarting = name === "play" && args?.closeLauncher === true;
     pending = true;
     render(current);
   }
@@ -396,6 +547,7 @@ async function invoke(name, args) {
     report(error);
   } finally {
     if (writes) {
+      restarting = false;
       pending = false;
       render(current);
       // Disabling a focused control during a command drops keyboard focus.
@@ -420,6 +572,7 @@ function runAction(button) {
     return;
   }
   const { installed, target, action } = current;
+  if (button.dataset.action === "restart") return invoke("play", { closeLauncher: true });
   if (button.dataset.action === "install" && installed && (action === "switch" || installed.wrongMinecraft)) {
     const old = installed.kind === "baritone" ? "Baritone" : "your copy of Soprano";
     put(byId("replace-heading"), installed.kind === "baritone" ? "Replace Baritone?" : "Replace Soprano?");
@@ -444,6 +597,24 @@ for (const button of all(".setting")) {
   button.addEventListener("click", () => invoke("set_setting", { key, value: !current.settings[key] }));
 }
 for (const button of [primary, alternate]) button.addEventListener("click", () => runAction(button));
+byId("restart").addEventListener("click", () => runAction(primary));
+byId("channels").addEventListener("change", event => {
+  const input = event.target;
+  const value = input.id === "prefer-other" ? current.target.nightly !== input.checked : input.id === "nightly";
+  invoke("set_setting", { key: "nightly", value });
+});
+byId("replay").addEventListener("click", () => {
+  options.close();
+  invoke("set_setting", { key: "tutorial", value: true });
+});
+const finishTour = () => invoke("set_setting", { key: "tutorial", value: false });
+byId("skip").addEventListener("click", finishTour);
+byId("back").addEventListener("click", () => goToStep(step - 1));
+next.addEventListener("click", () => {
+  if (next.dataset.action === "finish") finishTour();
+  else if (next.dataset.action === "next") goToStep(step + 1);
+  else runAction(next);
+});
 byId("build").addEventListener("change", event => {
   if (event.target.value) invoke("select_line", { id: event.target.value });
 });

@@ -15,10 +15,10 @@ The first version asked players to pick a build before they knew what the number
 Two short tabs labeled with release names would still ask players to know what Any Version means. Two full-width radio buttons leave room for a second line. Put the activity first, keep the normal choice first, and put supported older versions and then retired versions in one dropdown. The release pane holds build numbers, with both numbers visible for updates and replacements.
 
     [Soprano Launcher]                         [Settings] [−] [×]
-    · block path ·                 | What's new          GitHub ↗
-    How do you play?               | Release and date
-    (•) Play solo or with friends  | Changes
-        Singleplayer and servers   |
+    · block path ·                 | [ Stable | Nightly ]
+    How do you play?               | Future preference if needed
+    (•) Play solo or with friends  | What's new          GitHub ↗
+        Singleplayer and servers   | Release and date
     ( ) Join a server on another version
         Any Version · Minecraft 26.4.1 on your PC
     [Older versions          ▾]    |
@@ -26,6 +26,20 @@ Two short tabs labeled with release names would still ask players to know what A
     Open mods folder   3 other mods           Check for updates
 
 At 200% zoom the title bar stays put, the two columns stack and the window scrolls vertically. Settings opens over the current view.
+
+## First run
+
+    [Soprano Launcher]                                      [−] [×]
+    · block path ·         | How do you play?
+    1  How you play        | What Soprano does
+    2  Install Soprano     | (•) Play solo or with friends
+    3  Start Minecraft     | ( ) Join a server on another version
+    4  In the game         | [Older versions               ▾]
+    [Skip tutorial]                               [Back] [Next →]
+
+A row of four cards would compete with the actual choices. Keep one active task, a short list of steps and a fixed bottom bar. Reuse the real controls. The path advances with the steps and shows bytes received during a download. A line drawing on the third step pairs the player's actual profile name with the Play button in the other launcher.
+
+The release selector sits above the release notes, away from the main play choices. Its two segments show the available builds and mark the one Rust picked. If only one is available, a separate checkbox records what the player wants when the other one is available.
 
 ## Tokens
 
@@ -35,7 +49,9 @@ The mark's green start and red goal sit on a short route across blocks. The blue
 
 ## References
 
-- [affectUI Segmented Control](https://www.affectui.com/components/segmented-control) keeps every primary option visible and marks the active choice with a different fill. Stack the choices so the server explanation fits. Keep both visible even after choosing an older version.
+- [affectUI Onboarding](https://www.affectui.com/screens/onboarding) keeps a short list of steps beside the current task and separates Skip from Back and Continue. Keep those actions in reach when text scrolls.
+- [affectUI Stepper Form](https://www.affectui.com/components/stepper-form) uses a short heading, one instruction and a single next action for each task. Show the install action in the same place as Next.
+- [affectUI Segmented Control](https://www.affectui.com/components/segmented-control) keeps all choices visible with a different fill on the active one. Use a shared track for Stable and Nightly with a short explanation directly under each name.
 - [affectUI Toggle Group](https://www.affectui.com/components/toggle-group) groups related choices into one keyboard stop. Use native radios for arrow keys and a single selected option.
 - [affectUI Select](https://www.affectui.com/components/select) puts a leading icon and trailing chevron inside one labeled control. Keep the native select for older versions.
 - [affectUI Progress Tracker](https://www.affectui.com/components/progress-tracker) pairs a proportional line with a numeric count. Use the block route and show both downloaded and total MB.
@@ -43,7 +59,11 @@ The mark's green start and red goal sit on a short route across blocks. The blue
 
 ## Browser checks
 
-The [screenshots](shots/) show the browser mock at 880 × 560. The built app uses Rust state. In a plain browser, open `ui/index.html?mock=first` and press Install to see the download, installation and Play states. Use `?mock=update` for automatic updates, `?mock=manual` for separate Update and Play buttons, or an error code such as `?mock=bad_download`. The other scenarios are listed in [mock.js](../ui/mock.js).
+The [screenshots](shots/) show the browser mock at 880 × 560. The built app uses Rust state. In a plain browser, open `ui/index.html?mock=first` to start the tutorial or `?mock=install` to go straight to the main window. Use `?mock=update` for automatic updates, `?mock=manual` for separate Update and Play buttons, or an error code such as `?mock=bad_download`. The other scenarios are listed in [mock.js](../ui/mock.js).
+
+Use `?mock=tutorial-1` through `?mock=tutorial-4` to open each step. Try `tutorial-offline`, `tutorial-empty`, `tutorial-no-minecraft`, `tutorial-installed`, `tutorial-error` and `tutorial-download` for setup and recovery. The release examples are `both`, `nightly`, `only-nightly` and `only-stable`. The `launcher_open` example needs an explicit restart to continue.
+
+In the first pass, the second step repeated the download count in two places. Keep the count beside the heading and the percentage in the button. When an error needs space on the main screen, tighten the release heading so the notes still scroll independently.
 
 The first review showed the release pane repeating the offline message without a saved list. That view now has one retry button. If the official Minecraft Launcher is missing, the player can check again after opening it. The profile name and version stay together on a line. Keyboard focus returns to the control after a command finishes.
 

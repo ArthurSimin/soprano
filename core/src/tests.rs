@@ -64,6 +64,11 @@ impl Host for World {
         self.0.launcher_running.load(Ordering::SeqCst)
     }
 
+    fn close_launcher(&self) -> Result<()> {
+        self.0.launcher_running.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+
     fn open_minecraft(&self) -> Result<()> {
         self.0.opened.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -129,7 +134,7 @@ fn first_run_to_playing() {
     assert_eq!(names(s.mc("mods")), ["soprano-api-fabric-1.3.0-nightly.17.jar"]);
     assert_eq!(l.state().action, Action::None);
     assert_eq!(l.state().phase, Phase::Idle);
-    l.play().unwrap();
+    l.play(false).unwrap();
     assert_eq!(s.world.0.opened.load(Ordering::SeqCst), 1);
     let p = s.profile("soprano-26.4");
     assert_eq!(p["lastVersionId"], "fabric-loader-0.20.1-26.4");
@@ -156,7 +161,7 @@ fn never_touches_a_local_build_by_itself() {
     l.check(true).unwrap();
     let st = l.state();
     assert_eq!((st.action, st.installed.unwrap().kind), (Action::Switch, Kind::Dev));
-    l.play().unwrap();
+    l.play(false).unwrap();
     assert_eq!(names(s.mc("mods")), ["soprano-dev.jar"]);
     l.install().unwrap();
     assert_eq!(names(s.mc("mods")), ["soprano-api-fabric-1.3.0-nightly.17.jar"]);
@@ -188,7 +193,7 @@ fn other_lines_get_their_own_folder() {
     l.check(true).unwrap();
     l.select_line("26.4-any").unwrap();
     assert_eq!(l.state().action, Action::Install);
-    l.play().unwrap();
+    l.play(false).unwrap();
     assert_eq!(names(s.mc("mods")), ["soprano.jar"]);
     assert_eq!(names(s.mc("soprano/26.4-any/mods")), ["soprano-api-fabric-1.3.0-nightly.17-anyversion.jar"]);
     let p = s.profile("soprano-26.4-any");
@@ -241,7 +246,7 @@ fn custom_folder() {
     fs::create_dir_all(game.join("mods")).unwrap();
     l.set_folder(Some(game.join("mods"))).unwrap();
     assert!(l.state().mods.custom);
-    l.play().unwrap();
+    l.play(false).unwrap();
     assert_eq!(names(game.join("mods")).len(), 1);
     assert_eq!(s.profile("soprano-26.4")["gameDir"], game.to_string_lossy().as_ref());
     l.set_folder(None).unwrap();
@@ -253,7 +258,7 @@ fn offline_still_plays() {
     let s = Setup::new();
     let l = s.launcher();
     l.check(true).unwrap();
-    l.play().unwrap();
+    l.play(false).unwrap();
     s.world.publish("1.3.0-nightly.18", "Soprano v1.3.0-nightly.18 (26.4)", "~26.4");
     l.lock().config.auto_update = false;
     l.check(true).unwrap();
@@ -262,9 +267,38 @@ fn offline_still_plays() {
     s.world.0.offline.store(true, Ordering::SeqCst);
     assert!(l.check(true).is_err());
     assert!(l.state().offline && l.state().error.is_none() && !l.state().lines.is_empty());
-    l.play().unwrap();
+    l.play(false).unwrap();
     assert_eq!(s.world.0.opened.load(Ordering::SeqCst), 2);
     assert!(l.state().error.is_none());
+}
+
+#[test]
+fn stable_and_nightly() {
+    let s = Setup::new();
+    let l = s.launcher();
+    l.check(true).unwrap();
+    // 26.4 only has nightlies, so that's what stable people get until there is one
+    let has = |l: &Launcher| {
+        let c = l.state().channels;
+        (c.stable.map(|r| r.version), c.nightly.map(|r| r.version), l.state().target.unwrap().version)
+    };
+    let n17 = "1.3.0-nightly.17".to_owned();
+    assert_eq!(has(&l), (None, Some(n17.clone()), n17.clone()));
+    l.install().unwrap();
+    // the day it comes out everyone moves to it, the nightly people too
+    s.world.publish("1.3.0", "Soprano v1.3.0 (26.4)", "~26.4");
+    l.set_setting("nightly", true).unwrap();
+    l.check(true).unwrap();
+    assert_eq!(has(&l), (Some("1.3.0".into()), None, "1.3.0".into()));
+    assert_eq!(l.state().installed.unwrap().version, "1.3.0");
+}
+
+#[test]
+fn tutorial_shows_until_its_done() {
+    let s = Setup::new();
+    assert!(s.launcher().state().settings.tutorial);
+    s.launcher().set_setting("tutorial", false).unwrap();
+    assert!(!s.launcher().state().settings.tutorial);
 }
 
 #[test]
@@ -296,7 +330,7 @@ fn play_never_replaces_a_jar_it_cant_start() {
     let l = s.launcher();
     l.check(true).unwrap();
     assert!(l.state().installed.unwrap().wrong_minecraft);
-    assert!(l.play().is_err());
+    assert!(l.play(false).is_err());
     assert_eq!(names(s.mc("mods")), ["dev.jar"]);
 }
 
@@ -306,10 +340,12 @@ fn says_so_when_something_is_in_the_way() {
     let l = s.launcher();
     l.check(true).unwrap();
     s.world.0.launcher_running.store(true, Ordering::SeqCst);
-    assert_eq!(l.play().unwrap_err().code, Code::LauncherOpen);
+    assert_eq!(l.play(false).unwrap_err().code, Code::LauncherOpen);
     assert_eq!(l.state().error.unwrap().code, Code::LauncherOpen);
+    l.play(true).unwrap();
+    assert!(!s.profile("soprano-26.4").is_null());
     fs::remove_file(s.mc("launcher_profiles.json")).unwrap();
-    assert_eq!(l.play().unwrap_err().code, Code::NoMinecraft);
+    assert_eq!(l.play(false).unwrap_err().code, Code::NoMinecraft);
     assert_eq!(l.state().phase, Phase::Idle);
 }
 

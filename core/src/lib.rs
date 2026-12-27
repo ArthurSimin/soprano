@@ -25,6 +25,8 @@ const STALE_MS: u64 = 10 * 60 * 1000;
 // the windows parts, faked in tests
 pub trait Host: Send + Sync {
     fn launcher_running(&self) -> bool;
+    // comes back once it's really gone, it writes its profiles on the way out
+    fn close_launcher(&self) -> Result<()>;
     fn open_minecraft(&self) -> Result<()>;
 }
 
@@ -66,6 +68,7 @@ pub struct State {
     pub selected: Option<String>,
     pub installed: Option<Installed>,
     pub target: Option<Release>,
+    pub channels: Channels,
     pub action: Action,
     pub waiting_for_game: bool,
     pub mods: ModsState,
@@ -94,6 +97,13 @@ pub struct Release {
     pub published_at: String,
     pub notes: String,
     pub url: String,
+}
+
+// what the selected line has. null is not out yet, or for nightly, older than the stable
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Channels {
+    pub stable: Option<Release>,
+    pub nightly: Option<Release>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -127,6 +137,7 @@ pub struct ModsState {
 pub struct Settings {
     pub nightly: bool,
     pub auto_update: bool,
+    pub tutorial: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -135,6 +146,8 @@ struct Config {
     selected: Option<String>,
     nightly: bool,
     auto_update: bool,
+    // on until they've been through it once
+    tutorial: bool,
     // which line lives in the normal .minecraft/mods. the rest get a folder each
     main_line: Option<String>,
     // game folders the player picked, by line
@@ -143,7 +156,7 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { selected: None, nightly: false, auto_update: true, main_line: None, folders: BTreeMap::new() }
+        Self { selected: None, nightly: false, auto_update: true, tutorial: true, main_line: None, folders: BTreeMap::new() }
     }
 }
 
@@ -285,16 +298,19 @@ impl Inner {
         ours(self.jars.get(&line.id)?)
     }
 
-    fn release(&self, line: &Line) -> Option<Release> {
-        let b = line.target(self.config.nightly)?;
-        Some(Release {
+    fn target(&self, line: &Line) -> Option<Release> {
+        Some(self.release(line, line.target(self.config.nightly)?))
+    }
+
+    fn release(&self, line: &Line, b: &Build) -> Release {
+        Release {
             version: b.raw_version.trim_end_matches("-anyversion").to_owned(),
             nightly: b.version.nightly.is_some(),
             size: b.asset(self.jar(line).is_some_and(Jar::unoptimized)).size,
             published_at: b.published_at.clone(),
             notes: b.notes.clone(),
             url: b.url.clone(),
-        })
+        }
     }
 }
 
@@ -341,7 +357,7 @@ impl Launcher {
                 any_version: l.any_version,
                 role: releases::role(&i.lines, l),
                 profile_name: l.profile_name(),
-                target: i.release(l),
+                target: i.target(l),
                 installed_version: i.jar(l).filter(|j| j.is_soprano()).map(|j| shown(&j.version)),
             })
             .collect();
@@ -371,11 +387,19 @@ impl Launcher {
                 file: j.file(),
                 wrong_minecraft: line.is_some_and(|l| !j.accepts(&l.minecraft)),
             }),
-            target: line.and_then(|l| i.release(l)),
+            target: line.and_then(|l| i.target(l)),
+            channels: line.map_or(Channels::default(), |l| Channels {
+                stable: l.stable().map(|b| i.release(l, b)),
+                nightly: l.nightly().map(|b| i.release(l, b)),
+            }),
             action: line.map_or(Action::None, |l| action(l, jar, l.target(i.config.nightly))),
             waiting_for_game: line.is_some_and(|l| i.waiting.as_deref() == Some(&l.id)),
             mods: mods.unwrap_or_default(),
-            settings: Settings { nightly: i.config.nightly, auto_update: i.config.auto_update },
+            settings: Settings {
+                nightly: i.config.nightly,
+                auto_update: i.config.auto_update,
+                tutorial: i.config.tutorial,
+            },
             minecraft_found: minecraft::found(&self.minecraft),
         }
     }
@@ -518,7 +542,8 @@ impl Launcher {
         Ok(())
     }
 
-    pub fn play(&self) -> Result<()> {
+    // close_launcher only when the player said so, it might be in the middle of something
+    pub fn play(&self, close_launcher: bool) -> Result<()> {
         self.job(Phase::Launching, false, || {
             if !minecraft::found(&self.minecraft) {
                 return Err(Error::new(Code::NoMinecraft, self.minecraft.display().to_string()));
@@ -559,6 +584,9 @@ impl Launcher {
                 game_dir: folder.game_dir.as_deref(),
                 mods_folder: folder.arg,
             };
+            if close_launcher && self.host.launcher_running() {
+                self.host.close_launcher()?;
+            }
             let backups = self.data.join("backups");
             let now = minecraft::iso(now_ms());
             minecraft::write_profile(&self.minecraft, &backups, &profile, &now, self.host.launcher_running())?;
@@ -586,6 +614,7 @@ impl Launcher {
             match key {
                 "nightly" => i.config.nightly = value,
                 "autoUpdate" => i.config.auto_update = value,
+                "tutorial" => i.config.tutorial = value,
                 _ => return Err(Error::new(Code::Unknown, format!("no setting called {key}"))),
             }
             Ok(i.config.clone())

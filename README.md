@@ -4,22 +4,34 @@ Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for 
 
 ## Play with Soprano
 
+The first time you open Soprano Launcher, a four-step tutorial walks you through setup. Click **Skip tutorial** to go straight to the main window. If you close the app partway through, the tutorial starts again next time. To see it later, open **Settings** and click **Show tutorial again**.
+
 1. Open the official Minecraft Launcher and sign in there. Soprano Launcher never asks for your Minecraft login.
 2. Close the Minecraft Launcher and open `SopranoLauncher.exe`. Windows SmartScreen may show a warning because the app isn't signed.
-3. Pick how you want to play, then click **Install**.
+3. Pick how you want to play. In the tutorial, click **Next**. Click **Install** if Soprano isn't installed yet.
    - Leave **Play solo or with friends** selected for singleplayer or a server that uses the Minecraft version shown there.
    - If your server runs a different version, choose **Join a server on another version**. This installs **Any Version**. In the game, open **Multiplayer** and pick the version your server uses. You can play singleplayer with Any Version too.
    - If you need a specific older Minecraft version, open **Older versions**. Retired versions no longer get updates. Select either of the two main choices to switch back.
-4. Click **Play**. Soprano Launcher installs Fabric Loader for your version, adds a profile to the official Minecraft Launcher and opens it.
+4. Finish the tutorial if it's open, then click **Play**. Soprano Launcher installs Fabric Loader for your version, adds a profile to the official Minecraft Launcher and opens it.
 5. In the Minecraft Launcher, choose the profile shown in Soprano Launcher, such as **Soprano 26.4** or **Soprano Any Version**, and click **Play** again.
+
+If the Minecraft Launcher is already open and Soprano needs to add its profile, click **Restart Minecraft Launcher**. Soprano closes and reopens the Minecraft Launcher for you. This can take up to 10 seconds. A running game stays open.
+
+Once you're in a world, press **Right Shift** to open Soprano. Choose **Get** to gather items or **Go to** to walk somewhere. You can also type `#goto 1000 500` in chat to walk to those coordinates and `#stop` to stop the bot.
+
+## Stable or Nightly
+
+Choose a release above **What's new** in the main window. **Stable** gets more testing before release. **Nightly** gets changes earlier and may have bugs.
+
+The highlighted choice shows what the launcher will download. If there's no stable release for your Minecraft version yet, the launcher uses Nightly. Leave **Switch to Stable automatically when it comes out** checked to move to Stable as soon as it's available. Clear it to stay on Nightly. If only Stable is available, you can choose **Use Nightly when it's available**.
+
+To go back to an older stable release, choose **Stable**, click **Use stable release** and confirm the replacement. Soprano Launcher keeps a backup of the file it replaces.
 
 ## Updates
 
 Soprano Launcher checks for updates when you open it and every 30 minutes while it's open. Checks stop when you close it. Click **Check for updates** to check at any time.
 
 **Auto-update** is on by default and installs updates after each check and before you play. With it off, click **Update** to install a new build or **Play** to keep using your current one. If Minecraft is using the file, close the game to finish the update.
-
-Turn on **Nightly builds** to try changes before the next stable release. Nightly builds may have bugs.
 
 ## Files on your PC
 

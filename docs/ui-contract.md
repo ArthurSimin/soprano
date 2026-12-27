@@ -31,6 +31,11 @@ type State = {
   // everything below is about the selected line
   installed: Installed | null      // the Soprano (or Baritone) jar in this line's mods folder
   target: Release | null           // the build we would install
+  channels: {                      // what the selected line has to choose from
+    stable: Release | null         // null: no stable build for this Minecraft version yet
+    nightly: Release | null        // null: no nightly, or it's older than the stable
+  }                                // target.nightly says which one is in use. settings.nightly is only the wish: with
+                                   // "stable" wished and none out yet, target is the nightly until there is one
   action: 'install'                // nothing there yet
         | 'update'                 // target is newer than installed
         | 'switch'                 // installed is a newer or different build than target (left nightlies, dev build, Baritone)
@@ -43,7 +48,7 @@ type State = {
     wrongVersion: string[]         // names of mods in it that don't support this Minecraft version
   }
 
-  settings: { nightly: boolean, autoUpdate: boolean }
+  settings: { nightly: boolean, autoUpdate: boolean, tutorial: boolean /* show the first run tutorial */ }
   minecraftFound: boolean          // false: the official Minecraft Launcher was never run on this PC
 }
 
@@ -73,11 +78,11 @@ type Installed = { version: string, kind: 'release' | 'dev' | 'baritone', file: 
 | `select_line` | `{ id }` | pick a Minecraft version |
 | `check` | | look for updates now |
 | `install` | | install, update or switch to `target`. Replaces the old jar, keeps a backup |
-| `play` | | updates first if auto-update is on, sets up Fabric and the launcher profile, opens Minecraft Launcher |
+| `play` | `{ closeLauncher?: true }` | updates first if auto-update is on, sets up Fabric and the launcher profile, opens Minecraft Launcher |
 | `open_mods` | | open the mods folder in Explorer |
 | `choose_folder` | | folder picker for this line's game folder. Cancelling changes nothing |
 | `reset_folder` | | back to the default folder |
-| `set_setting` | `{ key: 'nightly' \| 'autoUpdate', value: boolean }` | |
+| `set_setting` | `{ key: 'nightly' \| 'autoUpdate' \| 'tutorial', value: boolean }` | |
 | `open_link` | `{ which: 'release' \| 'discord' \| 'website' }` | opens the browser. `release` is the target's page |
 | `dismiss_error` | | |
 | `win_minimize`, `win_close` | | the window has no system title bar, the UI draws it. Drag areas get `data-tauri-drag-region` |
@@ -96,7 +101,7 @@ The UI owns the wording. `detail` is a technical line for bug reports, show it s
 | `rate_limit` | GitHub limits checks per hour, try later |
 | `bad_download` | file didn't match GitHub's checksum or isn't the right jar. nothing was changed |
 | `game_open` | Minecraft is running and has the jar open. installs turn this into `waitingForGame`, so it rarely shows |
-| `launcher_open` | Minecraft Launcher is open and has to be closed once so the Soprano profile can be added |
+| `launcher_open` | Minecraft Launcher is open and has to be closed once so the Soprano profile can be added. Offer a button that calls `play` with `{ closeLauncher: true }`, it closes it for them and carries on. A running game isn't touched |
 | `no_minecraft` | the official Minecraft Launcher isn't installed or was never opened |
 | `no_build` | no Soprano build exists for this line |
 | `file` | couldn't write to the folder (permissions, disk full) |

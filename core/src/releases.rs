@@ -66,19 +66,29 @@ pub struct Line {
 }
 
 impl Line {
-    // nightlies on: the newest thing there is. off: the newest stable, and a line that has none yet still gets its
-    // nightly, otherwise 26.4 would offer nothing at all
-    pub fn target(&self, nightly: bool) -> Option<&Build> {
-        let newest = |stable_only: bool| {
-            let mut best: Option<&Build> = None;
-            for b in self.builds.iter().filter(|b| !stable_only || b.version.nightly.is_none()) {
-                if best.is_none_or(|x| b.version.newer_than(&x.version)) {
-                    best = Some(b);
-                }
+    fn newest(&self, nightly: bool) -> Option<&Build> {
+        let mut best: Option<&Build> = None;
+        for b in self.builds.iter().filter(|b| b.version.nightly.is_some() == nightly) {
+            if best.is_none_or(|x| b.version.newer_than(&x.version)) {
+                best = Some(b);
             }
-            best
-        };
-        if nightly { newest(false) } else { newest(true).or_else(|| newest(false)) }
+        }
+        best
+    }
+
+    pub fn stable(&self) -> Option<&Build> {
+        self.newest(false)
+    }
+
+    // once 1.3.0 is out, 1.3.0-nightly.18 is just the older buggier one and nobody should be offered that
+    pub fn nightly(&self) -> Option<&Build> {
+        self.newest(true).filter(|n| self.stable().is_none_or(|s| n.version.newer_than(&s.version)))
+    }
+
+    // what they asked for if this line has it, the other one if not. 26.4 has no stable yet and offering nothing at
+    // all would be a strange way to say so
+    pub fn target(&self, nightly: bool) -> Option<&Build> {
+        if nightly { self.nightly().or(self.stable()) } else { self.stable().or(self.nightly()) }
     }
 
     // what the profile is called in the minecraft launcher. there's one living any version build, so it doesn't need

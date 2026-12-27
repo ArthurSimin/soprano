@@ -2,11 +2,25 @@
   "use strict";
   if (window.__TAURI__) return;
 
-  // ?mock=first, checking, offline, offline-empty, current, update, manual, downloading,
+  // ?mock=first, install, checking, offline, offline-empty, current, update, manual, downloading,
   // installing, launching, waiting, dev, switch, baritone, any, older, retired,
   // no-any, no-main, no-older, no-minecraft, wrong-minecraft, wrong-version,
-  // custom, offline-install, or any error code from docs/ui-contract.md.
-  const scenario = new URLSearchParams(location.search).get("mock") || "current";
+  // custom, offline-install, both, nightly, only-nightly, only-stable,
+  // tutorial-1 through tutorial-4, any of the cases below or a contract error code.
+  const fixture = new URLSearchParams(location.search).get("mock") || "current";
+  const guides = {
+    first: [1, "first"], "first-run": [1, "first"], tutorial: [1, "first"], "tutorial-1": [1, "first"],
+    "tutorial-2": [2, "first"], "tutorial-3": [3, "current"], "tutorial-4": [4, "current"],
+    "tutorial-any": [3, "any"], "tutorial-game-any": [4, "any"],
+    "tutorial-offline": [2, "offline-install"], "tutorial-empty": [1, "offline-empty"],
+    "tutorial-no-minecraft": [2, "no-minecraft"], "tutorial-installed": [2, "current"],
+    "tutorial-error": [2, "bad_download"], "tutorial-download": [2, "downloading"],
+    "tutorial-checking": [1, "checking"], "tutorial-waiting": [2, "waiting"],
+    "tutorial-baritone": [2, "baritone"], "tutorial-update": [3, "downloading"],
+    "tutorial-launcher": [3, "launcher_open"]
+  };
+  const [step, scenario] = guides[fixture] || [0, fixture];
+  if (step) document.getElementById("tour").dataset.step = step;
   const notes = [
     "### Cadence-1 can jump to offset ledges",
     "",
@@ -41,7 +55,7 @@
   };
   const demoError = scenario.replace(/^error-/, "");
   const pendingUpdate = ["update", "manual", "downloading", "installing", "waiting", "bad_download", "game_open", "file"].includes(scenario);
-  const settings = { nightly: pendingUpdate || demoError === "no_build", autoUpdate: scenario !== "manual" };
+  const settings = { nightly: scenario === "nightly", autoUpdate: scenario !== "manual", tutorial: Boolean(step) };
   const installed = {};
   const folders = {};
   const lines = [
@@ -61,7 +75,8 @@
       minecraft: id.split("-")[0],
       anyVersion: id.endsWith("-any")
     }));
-  const selection = lines.find(line => line.role === scenario)
+  const selection = lines.find(line => scenario === "only-stable" && line.id === "1.21.11")
+    || lines.find(line => line.role === scenario)
     || lines.find(line => line.role === "main") || lines[0];
   const savedAt = Date.now() - 86400000;
   const state = {
@@ -74,16 +89,26 @@
     settings, minecraftFound: !["no-minecraft", "no_minecraft"].includes(scenario)
   };
 
-  function release(line) {
+  const offerBoth = ["both", "nightly", "switch", "stable"].includes(scenario);
+  function release(line, nightly) {
     const recent = line.role === "main" || line.role === "any";
-    const stable = recent ? "1.3.0" : line.role === "retired" ? "1.1.7" : "1.0.1";
-    const nightly = recent ? "1.3.0-nightly.8" : line.role === "retired" ? "1.1.8-nightly.3" : stable;
+    const stableVersion = recent ? "1.3.0" : line.role === "retired" ? "1.1.7" : "1.0.1";
+    const nightlyVersion = recent ? (offerBoth ? "1.3.1-nightly.8" : "1.3.0-nightly.8") : "1.1.8-nightly.3";
     return {
-      version: settings.nightly ? nightly : stable, nightly: settings.nightly && nightly !== stable,
+      version: nightly ? nightlyVersion : stableVersion, nightly,
       size: line.anyVersion ? 77495500 : recent ? 6829000 : 3076000,
       publishedAt: recent ? "2026-12-22T17:00:00Z" : "2026-12-09T17:00:00Z",
       notes: recent ? notes : olderNotes,
       url: "https://github.com/AverWasTaken/soprano/releases"
+    };
+  }
+
+  function channelsFor(line) {
+    if (!line || (demoError === "no_build" && line.role === "main")) return { stable: null, nightly: null };
+    const recent = line.role === "main" || line.role === "any";
+    return {
+      stable: recent && !offerBoth ? null : release(line, false),
+      nightly: line.minecraft.startsWith("1.") ? null : release(line, true)
     };
   }
 
@@ -93,21 +118,23 @@
 
   function refresh() {
     for (const line of state.lines) {
-      line.target = demoError === "no_build" && line.id === "26.4" && settings.nightly ? null : release(line);
+      const { stable, nightly } = channelsFor(line);
+      line.target = settings.nightly ? nightly || stable : stable || nightly;
       line.installedVersion = installed[line.id]?.version || null;
     }
     const line = state.lines.find(item => item.id === state.selected);
+    state.channels = channelsFor(line);
     state.installed = installed[state.selected] || null;
     state.target = line?.target || null;
     const build = state.installed;
-    state.action = !build ? "install" : build.wrongMinecraft ? "switch" : build.version === state.target?.version ? "none"
-      : build.kind !== "release" || !settings.nightly ? "switch" : "update";
+    state.action = !state.target ? "none" : !build ? "install" : build.wrongMinecraft ? "switch" : build.version === state.target.version ? "none"
+      : build.kind !== "release" || !state.target.nightly ? "switch" : "update";
     const base = "C:\\Users\\Alex\\AppData\\Roaming\\.minecraft";
     const custom = folders[state.selected];
     const game = custom || (line?.minecraft === "26.4" ? base : `${base}\\soprano\\${line?.minecraft}`);
     state.mods = {
       path: line ? `${game}\\mods` : "", custom: Boolean(custom),
-      others: line && scenario !== "first" && !custom ? 4 : 0,
+      others: line && !["first", "install"].includes(scenario) && !custom ? 4 : 0,
       wrongVersion: scenario === "wrong-version" && !custom && line?.minecraft === "26.4"
         ? ["sodium-fabric-26.3.jar", "iris-26.3.jar"] : []
     };
@@ -121,13 +148,16 @@
   }
   if (Object.hasOwn(errors, demoError)) state.error = { code: demoError, detail: errors[demoError] };
   if (["checking", "downloading", "installing", "launching"].includes(scenario)) state.phase = scenario;
+  refresh();
+  const newPlayer = ["tutorial-error", "tutorial-no-minecraft", "tutorial-download", "tutorial-checking"].includes(fixture)
+    || ["first", "install", "offline-install"].includes(scenario);
   if (scenario === "dev") installed[state.selected] = profile("1.3.0-local", "dev");
   else if (scenario === "wrong-minecraft") installed[state.selected] = { ...profile("1.1.7"), wrongMinecraft: true };
   else if (scenario === "baritone") installed[state.selected] = profile("1.15.0", "baritone");
-  else if (pendingUpdate || scenario === "switch") {
-    installed[state.selected] = profile("1.3.0-nightly.7");
-  } else if (state.selected && demoError !== "no_build" && !["first", "first-run", "install", "offline-install"].includes(scenario)) {
-    installed[state.selected] = profile(release(lines.find(line => line.id === state.selected)).version);
+  else if (!newPlayer && (pendingUpdate || scenario === "switch")) {
+    installed[state.selected] = profile(scenario === "switch" ? state.channels.nightly.version : "1.3.0-nightly.7");
+  } else if (!newPlayer && state.target) {
+    installed[state.selected] = profile(state.target.version);
   }
   if (scenario === "custom") folders[state.selected] = "D:\\Games\\Minecraft\\Soprano";
   refresh();
@@ -152,10 +182,15 @@
     installed[state.selected] = profile(state.target.version);
   }
 
+  let launcherOpen = demoError === "launcher_open";
   async function invoke(name, args = {}) {
     if (name === "get_state") return structuredClone(state);
     if (["win_minimize", "win_close", "open_link", "open_mods"].includes(name)) return;
     if (name === "dismiss_error") return emit({ error: null });
+    if (name === "set_setting" && args.key === "tutorial") {
+      settings.tutorial = args.value;
+      return emit({});
+    }
     if (state.phase !== "idle" || state.waitingForGame) return;
     state.error = null;
     switch (name) {
@@ -192,6 +227,11 @@
         }
         if (!state.installed || (state.action === "update" && settings.autoUpdate)) await install();
         emit({ phase: "launching" });
+        if (launcherOpen && !args.closeLauncher) {
+          emit({ phase: "idle", error: { code: "launcher_open", detail: errors.launcher_open } });
+          throw state.error;
+        }
+        launcherOpen = false;
         await pause(1700);
         break;
       default:

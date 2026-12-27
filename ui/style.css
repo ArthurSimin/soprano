@@ -197,6 +197,57 @@ option, optgroup { color: var(--ink); background-color: var(--pane); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .reader { gap: 12px; }
+.reader:has(#alerts:not([hidden])) .release-title { padding: 8px 16px 11px; }
+.reader:has(#alerts:not([hidden])) #notes { padding: 12px 16px; }
+#status:focus, #tour-title:focus { outline: none; }
+#channels { margin: 0; padding: 0; min-width: 0; border: none; flex: none; }
+.segments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--pane);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+.segments label {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 50px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--text);
+}
+.segments label:has(:enabled), #when-ready:has(:enabled) { cursor: pointer; }
+.segments label:has(:enabled):hover { background: var(--hover); }
+.segments input { position: absolute; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.segments label:has(:checked) {
+  background: color-mix(in srgb, var(--accent) 16%, var(--canvas));
+  color: var(--ink);
+  border-color: var(--link);
+}
+.segments label:has(:checked) span:first-of-type::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--link);
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.segments label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 1px; }
+.segments span:last-child, .segments small, #when-ready { font-size: 12px; font-weight: 440; color: var(--muted); }
+.segments small::before { content: "· "; }
+.segments label:has(:checked) span:last-child { color: var(--text); }
+#when-ready { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 4px; color: var(--text); }
+#when-ready input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.reader #when-ready { margin-bottom: -10px; }
+#restart { color: var(--link); margin: 2px 6px 0 -10px; }
 [data-empty] main {
   display: flex;
   flex-direction: column;
@@ -209,7 +260,7 @@ option, optgroup { color: var(--ink); background-color: var(--pane); }
 [data-empty] .launcher { text-align: center; }
 [data-empty] .release, [data-empty] footer, [data-empty] .reader:has(#alerts[hidden]) { display: none; }
 [data-empty] #alerts { max-height: none; }
-#alerts { max-height: 58%; overflow: auto; flex: none; border-radius: 12px; }
+#alerts { max-height: 130px; overflow: auto; flex: none; border-radius: 12px; }
 .notice {
   display: flex;
   gap: 10px;
@@ -322,6 +373,68 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .about span { margin-right: auto; }
 #confirm .dialog-title { padding-top: 22px; padding-bottom: 12px; }
 
+/* The tutorial borrows the live controls and path from the main window. */
+#tour { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+#tour-body { display: grid; grid-template-columns: 32% 1fr; flex: 1; overflow: auto; }
+#tour aside { padding: 30px 26px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--pane) 50%, var(--canvas)); }
+#tour-path #terrain { display: block; }
+#tour-path svg { width: 100%; height: auto; }
+#steps { margin: 30px 0 0; padding: 0; list-style: none; }
+#steps li { display: flex; align-items: center; gap: 13px; min-height: 44px; color: var(--muted); font-weight: 500; }
+#steps li + li { margin-top: 6px; }
+#steps span {
+  width: 27px;
+  height: 27px;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--field);
+  border-radius: 50%;
+}
+#steps [aria-current] { color: var(--ink); font-weight: 630; }
+#steps [aria-current] span { background: var(--accent); color: white; border-color: var(--accent); }
+#steps .complete span { color: var(--link); border-color: var(--link); }
+#tour-state { margin-top: 20px; font-size: 13px; color: var(--text); }
+#lesson { margin: auto 0; padding: 24px 62px; min-width: 0; }
+#lesson p { color: var(--text); text-wrap: pretty; }
+#choose-lesson > p:first-child, #install-hint { text-wrap: balance; }
+#profile { display: inline-block; }
+#tour-alerts #alerts { max-height: none; margin-bottom: 16px; }
+#lesson h1 { margin-bottom: 10px; }
+#lesson p + p { margin-top: 14px; }
+#tour-choices, #tour-channels:not([hidden]) { margin-top: 22px; }
+#tour .choice { padding: 12px 16px; }
+#tour .choice small { font-size: 13px; }
+#tour .picker { margin-bottom: -6px; }
+#game-lesson h2 { font-size: 16px; margin: 26px 0 10px; }
+#game-lesson dl > div { display: grid; grid-template-columns: 144px 1fr; align-items: center; min-height: 39px; color: var(--text); }
+#game-lesson code, kbd { display: inline-block; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); user-select: text; }
+kbd { font: 560 13px Inter, "Segoe UI", sans-serif; border-bottom-width: 3px; }
+#tour-nav { display: flex; gap: 10px; align-items: center; padding: 16px 28px; border-top: 1px solid var(--line); }
+#tour-nav #skip { margin-right: auto; color: var(--text); }
+#back { min-width: 86px; }
+#next { min-width: 122px; }
+#next:disabled { color: var(--text); background: var(--raised); border-color: var(--line); }
+
+/* A diagram, with no actual controls or launcher artwork. */
+.sketch { margin: 24px 0 0; background: var(--pane); border: 1.5px solid var(--field); border-radius: 12px; color: var(--text); }
+.sketch-caption { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 560; }
+.sketch-guide, .sketch-controls { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin: 0 18px; }
+.sketch-guide { font-weight: 540; font-size: 13px; color: var(--link); padding: 19px 0 6px; text-align: center; }
+.sketch-guide svg { width: 58px; height: 33px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; justify-self: center; grid-row: 2; }
+.sketch-guide svg + svg { transform: scaleX(-1); }
+.sketch-controls { margin-bottom: 18px; }
+.sketch-controls > div { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; color: var(--ink); font-weight: 600; }
+.sketch-controls > div:first-child { justify-content: space-between; border: 1.5px solid var(--link); background: var(--canvas); }
+.sketch-controls > div:last-child { justify-content: center; color: white; background: #187443; }
+#lesson:has(#alerts:not([hidden])) {
+  padding-block: 12px;
+  .sketch { margin-top: 12px; }
+  .sketch-caption { padding-block: 6px; }
+  .sketch-guide { padding-top: 8px; row-gap: 4px; }
+  .sketch-controls { margin-bottom: 10px; }
+}
+
 @media (max-width: 800px), (max-height: 520px) {
   main { padding: 8px 18px 18px; gap: 22px; min-height: 370px; }
   .launcher { gap: 12px; }
@@ -331,6 +444,8 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
   footer { min-height: 54px; padding: 4px 8px; }
   .release-title { padding: 8px 16px 12px; }
   #notes { padding: 16px; }
+  #lesson { padding: 20px 28px; }
+  .segments label { padding-inline: 6px; }
 }
 @media (max-width: 680px), (max-height: 460px) {
   main { display: flex; flex: none; flex-direction: column; }
@@ -339,7 +454,22 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
   #terrain { display: none; }
   #alerts, #notes { max-height: none; overflow: visible; }
   .notice button { scroll-margin-block: 6px; }
-  .reader { gap: 12px; }
+  #tour-body { display: block; }
+  #tour aside { border: none; padding: 8px 18px; }
+  #steps { margin: 0; display: flex; justify-content: space-between; }
+  #steps li { min-height: 30px; font-size: 0; gap: 0; }
+  #steps li + li { margin-top: 0; }
+  #steps [aria-current] { gap: 8px; font-size: 13px; }
+  #tour-path { display: none; }
+  #tour-path:has([role="progressbar"]) { display: block; width: 180px; margin: auto; }
+  #tour-state { margin-top: 6px; }
+  #tour-state:empty { display: none; }
+  #lesson { padding: 18px; }
+  #tour-nav { padding: 7px 12px; gap: 6px; }
+  #tour-nav button { min-width: 0; padding-inline: 10px; }
+  .sketch-controls, .sketch-guide { margin-inline: 10px; }
+  .sketch-controls > div { padding: 8px; }
+  .segments span:last-child { line-height: 1.35; }
   .release { flex: auto; }
   .brand { padding-left: 12px; gap: 7px; }
   .brand img { width: 18px; height: 18px; }
@@ -353,6 +483,7 @@ dialog::backdrop { background: rgb(0 0 0 / 55%); }
 }
 @media (forced-colors: active) {
   .choice input { appearance: auto; }
+  .segments label:has(:checked), #steps [aria-current] span { outline: 2px solid Highlight; }
   .setting::after { content: "Off"; background: none; }
   .setting[aria-checked="true"]::after { content: "On"; background: none; }
   button { border: 1px solid ButtonText; }
