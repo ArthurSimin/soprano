@@ -122,6 +122,16 @@ header button:focus-visible { outline-offset: -4px; }
 header .divider { height: 16px; width: 1px; background: var(--line); margin: 0 6px; }
 header [data-command] .icon { width: 16px; height: 16px; stroke-width: 1.6; }
 header [data-command="win_close"]:enabled:hover { background: #c42b1c; color: #fff; }
+#launcher-notice { display: flex; align-items: center; gap: 16px; font-size: 12px; line-height: 1.4; margin-right: 12px; }
+#launcher-hint { color: var(--muted); }
+#update-launcher { padding-inline: 6px; height: 44px; }
+#update-launcher:disabled { color: var(--muted); }
+@media (max-width: 760px) {
+  header:has(#launcher-notice:not([hidden])) { height: auto; flex-wrap: wrap; }
+  header:has(#launcher-notice:not([hidden])) .icon-btn { height: 48px; }
+  #launcher-notice { order: 1; flex: 0 0 100%; justify-content: space-between; padding: 0 12px; margin: 0; background: var(--pane); gap: 6px; }
+  #update-launcher { flex: none; }
+}
 
 .workspace { flex: 1; display: flex; flex-direction: column; overflow: auto; scroll-padding-block: 6px; }
 main {

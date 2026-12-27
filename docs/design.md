@@ -45,10 +45,16 @@ The release selector sits above the release notes, away from the main play choic
 
 Use the site's black #000000 canvas, graphite #1d1d1f pane, raised #272729 controls, white #f5f5f7 type, gray #a1a1a6 supporting text and system blue #0071e3 action. Light mode uses the site's white and pale gray surfaces. Use Inter Variable at 28/650 for status, 14/420 for reading, 12–13/500 with tabular digits for data and Consolas for commands. Keep 8 px control corners, a 16 px reading pane and 4 px spacing increments.
 
-The mark's green start and red goal sit on a short route across blocks. The blue line follows actual bytes received. Leave the path still and show byte counts underneath when the size is unknown.
+The title bar uses the white Soprano mark on a black tile from [app-icon.png](../ui/assets/app-icon.png) at 22 px. The green start and red goal stay on the route across blocks. The blue line follows actual bytes received. Leave the path still and show byte counts underneath when the size is unknown.
+
+    [Soprano Launcher]     Launcher update ready    [Restart]  [Settings] [−] [×]
+                           This window reopens automatically.
+
+Keep launcher updates in the title bar, separate from the mod's Install, Update and Play actions. Use the existing 12 px supporting text and 13 px blue text button. Hide this notice throughout the tutorial.
 
 ## References
 
+- [affectUI Notification Stack](https://www.affectui.com/components/notification-stack) pairs one short announcement with a single action. Keep one persistent notice in the available title bar space so it never covers the controls.
 - [affectUI Onboarding](https://www.affectui.com/screens/onboarding) keeps a short list of steps beside the current task and separates Skip from Back and Continue. Keep those actions in reach when text scrolls.
 - [affectUI Stepper Form](https://www.affectui.com/components/stepper-form) uses a short heading, one instruction and a single next action for each task. Show the install action in the same place as Next.
 - [affectUI Segmented Control](https://www.affectui.com/components/segmented-control) keeps all choices visible with a different fill on the active one. Use a shared track for Stable and Nightly with a short explanation directly under each name.
@@ -58,6 +64,8 @@ The mark's green start and red goal sit on a short route across blocks. The blue
 - [affectUI Switch](https://www.affectui.com/components/switch) pairs a short description with an end-aligned switch. Use the whole row as its click target, with the in-game panel's blue track.
 
 ## Browser checks
+
+Try `?mock=launcher-ready` for Restart or `?mock=launcher-update` for Update and restart. In `?mock=launcher-failed`, click Update and restart to see the download link. The mock simulates the change to a newer version without closing the browser.
 
 The [screenshots](shots/) show the browser mock at 880 × 560. The built app uses Rust state. In a plain browser, open `ui/index.html?mock=first` to start the tutorial or `?mock=install` to go straight to the main window. Use `?mock=update` for automatic updates, `?mock=manual` for separate Update and Play buttons, or an error code such as `?mock=bad_download`. The other scenarios are listed in [mock.js](../ui/mock.js).
 

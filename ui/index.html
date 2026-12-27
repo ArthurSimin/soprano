@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Soprano Launcher</title>
-  <link rel="icon" href="assets/app-icon.svg">
+  <link rel="icon" href="assets/app-icon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="mock.js"></script>
   <script defer src="app.js"></script>
@@ -31,8 +31,17 @@
 
   <header>
     <div class="brand" data-tauri-drag-region>
-      <img src="assets/app-icon.svg" width="22" height="22" alt="" draggable="false">
+      <img src="assets/app-icon.png" width="22" height="22" alt="" draggable="false">
       Soprano Launcher
+    </div>
+    <div id="launcher-notice" hidden>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <strong id="launcher-message"></strong>
+        <p id="launcher-hint"></p>
+      </div>
+      <button class="text-btn" id="update-launcher" aria-describedby="launcher-message launcher-hint">
+        <span></span><svg class="icon" aria-hidden="true" hidden><use href="#external"/></svg>
+      </button>
     </div>
     <button class="icon-btn" id="preferences" title="Settings" aria-label="Settings" disabled>
       <svg class="icon" aria-hidden="true"><use href="#settings"/></svg>

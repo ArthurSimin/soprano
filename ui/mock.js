@@ -6,6 +6,7 @@
   // installing, launching, waiting, dev, switch, baritone, any, older, retired,
   // no-any, no-main, no-older, no-minecraft, wrong-minecraft, wrong-version,
   // custom, offline-install, both, nightly, only-nightly, only-stable,
+  // launcher-ready, launcher-update, launcher-failed (click Update and restart),
   // tutorial-1 through tutorial-4, any of the cases below or a contract error code.
   const fixture = new URLSearchParams(location.search).get("mock") || "current";
   const guides = {
@@ -55,7 +56,7 @@
   };
   const demoError = scenario.replace(/^error-/, "");
   const pendingUpdate = ["update", "manual", "downloading", "installing", "waiting", "bad_download", "game_open", "file"].includes(scenario);
-  const settings = { nightly: scenario === "nightly", autoUpdate: scenario !== "manual", tutorial: Boolean(step) };
+  const settings = { nightly: scenario === "nightly", autoUpdate: !["manual", "launcher-update", "launcher-failed"].includes(scenario), tutorial: Boolean(step) };
   const installed = {};
   const folders = {};
   const lines = [
@@ -80,7 +81,9 @@
     || lines.find(line => line.role === "main") || lines[0];
   const savedAt = Date.now() - 86400000;
   const state = {
-    launcherVersion: "0.1.0", phase: "idle", progress: null, error: null,
+    launcherVersion: "1.0.0", phase: "idle", progress: null, error: null,
+    launcherUpdate: ["launcher-ready", "launcher-update", "launcher-failed"].includes(scenario)
+      ? { version: "1.0.1", ready: scenario === "launcher-ready" } : null,
     offline: scenario.startsWith("offline"), checkedAt: Date.now(), lines,
     selected: selection.id,
     installed: null, target: null, action: "install",
@@ -194,6 +197,12 @@
     if (state.phase !== "idle" || state.waitingForGame) return;
     state.error = null;
     switch (name) {
+      case "update_launcher":
+        await pause(750);
+        if (scenario === "launcher-failed") throw { code: "file", detail: errors.file };
+        state.launcherVersion = state.launcherUpdate.version;
+        state.launcherUpdate = null;
+        break;
       case "select_line":
         state.selected = args.id;
         break;

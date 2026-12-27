@@ -20,6 +20,8 @@ const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-di
 let current;
 let localError;
 let pending = false;
+let updatingLauncher = false;
+let failedLauncher = null;
 let lastList, lastWarnings, lastNotes, lastMods;
 
 const messages = {
@@ -472,6 +474,22 @@ function renderTour(state, line, locked) {
   showAction(next, action, !["finish", "next"].includes(action.name) && locked);
 }
 
+function renderLauncherUpdate({ launcherUpdate: update, settings }, locked) {
+  const notice = byId("launcher-notice");
+  notice.hidden = settings.tutorial || !update;
+  if (failedLauncher !== update?.version) failedLauncher = null;
+  if (notice.hidden) return;
+  const button = byId("update-launcher");
+  const title = `Launcher ${update.version}`;
+  put(byId("launcher-message"), failedLauncher ? "Couldn't update Soprano Launcher" :
+    `${title} is ${update.ready ? "ready" : "available"}`);
+  put(byId("launcher-hint"), failedLauncher ? "Download the new version from GitHub." : "This window will reopen automatically.");
+  put(button.querySelector("span"), failedLauncher ? "Download page" : updatingLauncher
+    ? (update.ready ? "Restarting…" : "Updating…") : (update.ready ? "Restart" : "Update and restart"));
+  button.querySelector("svg").toggleAttribute("hidden", !failedLauncher);
+  button.disabled = locked;
+}
+
 function render(state) {
   current = state;
   const guiding = state.settings.tutorial;
@@ -480,6 +498,7 @@ function render(state) {
   const { phase, lines, selected, installed, target, waitingForGame, checkedAt } = state;
   const line = lines.find(item => item.id === selected);
   const locked = pending || phase !== "idle" || waitingForGame;
+  renderLauncherUpdate(state, locked);
   renderChoices(lines, selected, locked);
   renderChannels(state, locked);
   document.body.toggleAttribute("data-empty", !lines.length);
@@ -531,11 +550,12 @@ async function invoke(name, args) {
   // The tutorial preference is independent of file operations. Skip must work
   // even during a background check or a download that's still in progress.
   const tutorial = name === "set_setting" && args.key === "tutorial";
-  const writes = !tutorial && ["select_line", "check", "install", "play", "choose_folder", "reset_folder", "set_setting"].includes(name);
+  const writes = !tutorial && ["select_line", "check", "install", "play", "choose_folder", "reset_folder", "set_setting", "update_launcher"].includes(name);
   if (writes && (pending || current.phase !== "idle" || current.waitingForGame)) return;
   const trigger = document.activeElement;
   if (writes || name === "dismiss_error") localError = null;
   if (writes) {
+    updatingLauncher = name === "update_launcher";
     restarting = name === "play" && args?.closeLauncher === true;
     pending = true;
     render(current);
@@ -544,9 +564,11 @@ async function invoke(name, args) {
     await core.invoke(name, args);
     if (name === "dismiss_error") showError(current?.error);
   } catch (error) {
-    report(error);
+    if (name === "update_launcher") failedLauncher = current.launcherUpdate?.version;
+    else report(error);
   } finally {
     if (writes) {
+      updatingLauncher = false;
       restarting = false;
       pending = false;
       render(current);
@@ -598,6 +620,10 @@ for (const button of all(".setting")) {
 }
 for (const button of [primary, alternate]) button.addEventListener("click", () => runAction(button));
 byId("restart").addEventListener("click", () => runAction(primary));
+byId("update-launcher").addEventListener("click", () => {
+  if (failedLauncher) invoke("open_link", { which: "launcher" });
+  else invoke("update_launcher");
+});
 byId("channels").addEventListener("change", event => {
   const input = event.target;
   const value = input.id === "prefer-other" ? current.target.nightly !== input.checked : input.id === "nightly";

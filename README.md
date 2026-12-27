@@ -2,12 +2,16 @@
 
 Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for Minecraft Java Edition on Windows 10 and 11. It supports Fabric only.
 
+**[Download SopranoLauncher.exe](https://github.com/AverWasTaken/soprano/releases/latest/download/SopranoLauncher.exe)** from the [latest release](https://github.com/AverWasTaken/soprano/releases/latest). There's nothing to install or unzip.
+
+Version 1.0.0 isn't digitally signed, so Windows SmartScreen may say **Windows protected your PC**. Only download the file from this project's GitHub releases. [Read about the warnings and how to check the file](https://github.com/AverWasTaken/soprano/releases/latest) before running it.
+
 ## Play with Soprano
 
 The first time you open Soprano Launcher, a four-step tutorial walks you through setup. Click **Skip tutorial** to go straight to the main window. If you close the app partway through, the tutorial starts again next time. To see it later, open **Settings** and click **Show tutorial again**.
 
 1. Open the official Minecraft Launcher and sign in there. Soprano Launcher never asks for your Minecraft login.
-2. Close the Minecraft Launcher and open `SopranoLauncher.exe`. Windows SmartScreen may show a warning because the app isn't signed.
+2. Close the Minecraft Launcher and open `SopranoLauncher.exe`.
 3. Pick how you want to play. In the tutorial, click **Next**. Click **Install** if Soprano isn't installed yet.
    - Leave **Play solo or with friends** selected for singleplayer or a server that uses the Minecraft version shown there.
    - If your server runs a different version, choose **Join a server on another version**. This installs **Any Version**. In the game, open **Multiplayer** and pick the version your server uses. You can play singleplayer with Any Version too.
@@ -31,7 +35,9 @@ To go back to an older stable release, choose **Stable**, click **Use stable rel
 
 Soprano Launcher checks for updates when you open it and every 30 minutes while it's open. Checks stop when you close it. Click **Check for updates** to check at any time.
 
-**Auto-update** is on by default and installs updates after each check and before you play. With it off, click **Update** to install a new build or **Play** to keep using your current one. If Minecraft is using the file, close the game to finish the update.
+**Auto-update** is on by default. It updates the Soprano mod after each check and before you play. With it off, click **Update** to install a new build or **Play** to keep using your current one. If Minecraft is using the file, close the game to finish the update.
+
+Soprano Launcher also updates itself. With **Auto-update** on, it installs launcher updates in the background. Click **Restart** to use the new version. With **Auto-update** off, click **Update and restart**. In either case, the Soprano Launcher window closes and reopens automatically. If the update fails, click **Download page** to get the new version from GitHub.
 
 ## Files on your PC
 
