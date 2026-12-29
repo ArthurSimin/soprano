@@ -58,7 +58,6 @@ public class WhisperChecker {
                     Debug.logError("Invalid whisper format parsing: " + whisperFormat + " for message: " + message);
                     break;
                 }
-                //Debug.logInternal("     GOT: " + parts.get(i) + " -> " + m.group(i + 1));
                 values.put(parts.get(i), m.group(i + 1));
             }
         }
