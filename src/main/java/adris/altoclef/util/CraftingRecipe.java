@@ -2,6 +2,7 @@ package adris.altoclef.util;
 
 import adris.altoclef.Debug;
 import java.util.Arrays;
+import java.util.Objects;
 import net.minecraft.world.item.Item;
 
 public class CraftingRecipe {
@@ -126,6 +127,11 @@ public class CraftingRecipe {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(_shapeless, _outputCount, _height, _width, Arrays.hashCode(_slots));
     }
 
     @Override
