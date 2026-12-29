@@ -82,6 +82,8 @@ public class ExploreFilterCommand extends Command {
                 "",
                 "The JSON file will follow this format: [{\"x\":0,\"z\":0},...]",
                 "",
+                "A relative path starts at the game folder (.minecraft, or the instance's own folder if your launcher uses one). An absolute path works too.",
+                "",
                 "If 'invert' is specified, the chunks listed will be considered NOT explored, rather than explored.",
                 "",
                 "Usage:",
