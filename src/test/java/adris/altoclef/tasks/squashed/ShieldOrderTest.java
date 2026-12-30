@@ -7,8 +7,7 @@ import net.minecraft.world.item.Items;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 
 public class ShieldOrderTest {
     @BeforeClass
@@ -22,25 +21,25 @@ public class ShieldOrderTest {
     @Test
     public void keepTheWholeBatchInTheGridUntilItFits() {
         GatherBillTask order = GatherBillTask.forGet(shields);
-        assertTrue(order.needsShieldRoom(output, 4, 4, 2));
-        assertTrue(order.needsShieldRoom(output, 4, 4, 3));
-        assertFalse(order.needsShieldRoom(output, 4, 4, 4));
-        assertTrue(order.needsShieldRoom(output, 1, 1, 0));
+        assertEquals(2, order.missingShieldSlots(output, 4, 4, 2));
+        assertEquals(1, order.missingShieldSlots(output, 4, 4, 3));
+        assertEquals(0, order.missingShieldSlots(output, 4, 4, 4));
+        assertEquals(1, order.missingShieldSlots(output, 1, 1, 0));
     }
 
     @Test
     public void onlyReserveForTheReadyShieldsStillOwed() {
         GatherBillTask order = GatherBillTask.forGet(shields);
-        assertFalse(order.needsShieldRoom(output, 4, 2, 2));
-        assertFalse(order.needsShieldRoom(output, 3, 4, 3));
-        assertFalse(order.needsShieldRoom(new ItemStack(Items.CRAFTING_TABLE), 1, 1, 0));
+        assertEquals(0, order.missingShieldSlots(output, 4, 2, 2));
+        assertEquals(0, order.missingShieldSlots(output, 3, 4, 3));
+        assertEquals(0, order.missingShieldSlots(new ItemStack(Items.CRAFTING_TABLE), 1, 1, 0));
     }
 
     @Test
     public void otherGatherersAndMixedOrdersKeepTheirOwnPolicy() {
         ItemTarget iron = new ItemTarget(Items.IRON_INGOT);
-        assertFalse(new GatherBillTask(shields).needsShieldRoom(output, 4, 4, 0));
-        assertFalse(GatherBillTask.forGet(shields, iron).needsShieldRoom(output, 4, 4, 0));
-        assertFalse(GatherBillTask.forGet(iron).needsShieldRoom(output, 4, 4, 0));
+        assertEquals(0, new GatherBillTask(shields).missingShieldSlots(output, 4, 4, 0));
+        assertEquals(0, GatherBillTask.forGet(shields, iron).missingShieldSlots(output, 4, 4, 0));
+        assertEquals(0, GatherBillTask.forGet(iron).missingShieldSlots(output, 4, 4, 0));
     }
 }

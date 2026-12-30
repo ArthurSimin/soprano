@@ -104,8 +104,9 @@ public class GatherBillTask extends Task {
         return new GatherBillTask(targets, targets.length == 1 && targets[0].matches(Items.SHIELD));
     }
 
-    public boolean needsShieldRoom(ItemStack output, int wanted, int batch, int room) {
-        return _directShieldOrder && output.is(Items.SHIELD) && room < Math.min(wanted, batch);
+    public int missingShieldSlots(ItemStack output, int wanted, int batch, int room) {
+        if (!_directShieldOrder || !output.is(Items.SHIELD)) return 0;
+        return Math.max(0, Math.min(wanted, batch) - room);
     }
 
     public GatherBillTask(ItemTarget... targets) {

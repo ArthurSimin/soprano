@@ -144,15 +144,17 @@ public class ReceiveCraftingOutputSlotTask extends Task implements ITaskUsesCraf
         // leave the shields in the grid until the batch fits. taking just a few can use the slots
         // the planks and iron need to come back to when the table closes
         Task root = chain() instanceof UserTaskChain user ? user.getCurrentTask() : null;
-        boolean shortOnSpace = root instanceof GatherBillTask order && order.needsShieldRoom(inOutput, weWantToAddToInventory, craftCount, room);
-        if (cursor.isEmpty() && (room < inOutput.getCount() || shortOnSpace)) {
-            Optional<Slot> garbage = StorageHelper.getGarbageSlot(mod);
+        int missing = root instanceof GatherBillTask order
+                ? order.missingShieldSlots(inOutput, weWantToAddToInventory, craftCount, room) : 0;
+        if (cursor.isEmpty() && (room < inOutput.getCount() || missing > 0)) {
+            Optional<Slot> garbage = missing > 1 ? StorageHelper.garbageView(mod).firstOfBatch(missing)
+                    : StorageHelper.getGarbageSlot(mod);
             if (garbage.isPresent()) {
                 setDebugState("Making room for the output");
                 mod.getSlotHandler().clickSlot(garbage.get(), 1, ContainerInput.THROW);
                 return null;
             }
-            if (shortOnSpace) {
+            if (missing > 0) {
                 Debug.logMessage("No room for " + HudText.item(inOutput) + ", and nothing in the inventory can go.");
                 root.stop(mod);
                 return null;
