@@ -81,7 +81,8 @@ public class ExecutionControlCommands {
 
                     @Override
                     public double priority() {
-                        return DEFAULT_PRIORITY + 1;
+                        // over everything, the temporary ones too. backfill sits at 5 and was still placing blocks while paused
+                        return Double.MAX_VALUE;
                     }
 
                     @Override
