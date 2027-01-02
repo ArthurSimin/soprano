@@ -19,6 +19,7 @@ package baritone.command.defaults;
 
 import adris.altoclef.ui.gui.mc.TaskSounds;
 
+import adris.altoclef.resume.TaskResume;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.IBaritone;
@@ -194,6 +195,7 @@ public class ExecutionControlCommands {
                 }
                 // altoclef first: its task would just set the next goal on its next tick, and ending the task is what
                 // puts baritone's settings back the way the user had them
+                TaskResume.forget();
                 AltoClefBridge.cancelUserTask();
                 ((Baritone) baritone).getTripBehavior().endTrip();
                 baritone.getPathingBehavior().cancelEverything();
